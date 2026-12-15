@@ -56,7 +56,7 @@ header{overflow:visible!important;position:relative;z-index:200;flex-wrap:wrap}
 .mcpactlist{font-size:11px;color:#aeb8c6;max-height:150px;overflow:auto}.mcpact.bad{color:#ff9b9b}
 </style></head><body><div id="app">
 <header>
-<b class="brand">◆ Blendr Studio</b>
+<b class="brand">◆ Blendr Studio · Shorts</b>
 
 <div id="menubar">
 <div class="menu"><button>File ▾</button><div class="mi"><a onclick="saveProject()">💾 Save Project</a><a onclick="$('#projectFile').click()">Open Project</a><a onclick="$('#imp').click()">Import 3D model</a><a onclick="$('#hdr').click()">HDR environment</a><a onclick="clearHDR()">Plain sky</a></div></div>
@@ -1897,6 +1897,985 @@ ui();
 })();
 
 </script><script>
+/* ---- js/shorts-pack.js : Roblox-style short-video toolkit (part 1: core, faces) ---- */
+(function(){
+const S=window.Shorts={version:'1.0'};
+const T3=THREE, D2R=Math.PI/180;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const rnd=(seed)=>{let s=(seed>>>0)||1;return()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296}};
+const hashStr=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0};
+S.util={clamp,rnd,hashStr};
+const col=(c)=>new T3.Color(c);
+const shade=(c,k)=>{const o=col(c);o.multiplyScalar(k);return '#'+o.getHexString()};
+const mix=(a,b,t)=>{const o=col(a).lerp(col(b),t);return '#'+o.getHexString()};
+S.util.shade=shade;S.util.mix=mix;
+
+/* ---------- rounded box (soft, bevelled - not a hard block) ---------- */
+const geoCache={};
+S.roundedBox=function(w,h,d,r,seg){
+  r=Math.min(r,w/2-.001,h/2-.001,d/2-.001);seg=seg||8;
+  const k=[w,h,d,r,seg].map(v=>+v.toFixed(3)).join('_');if(geoCache[k])return geoCache[k];
+  const g=new T3.BoxGeometry(w,h,d,seg,seg,seg),p=g.attributes.position,v=new T3.Vector3(),inn=new T3.Vector3();
+  const hx=w/2-r,hy=h/2-r,hz=d/2-r;
+  for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);inn.set(clamp(v.x,-hx,hx),clamp(v.y,-hy,hy),clamp(v.z,-hz,hz));
+    v.sub(inn);if(v.lengthSq()>1e-10)v.normalize().multiplyScalar(r);v.add(inn);p.setXYZ(i,v.x,v.y,v.z)}
+  g.computeVertexNormals();geoCache[k]=g;return g};
+
+/* ---------- skin tones / eye colours ---------- */
+S.skins={peach:'#f3cfa6',light:'#f7dcc0',tan:'#d9a875',brown:'#a8744d',dark:'#6e4a33',pale:'#fbe6d4',yellow:'#f2c94c',gray:'#c9ccd6',white:'#f4f1ec'};
+
+/* ---------- parametric face painter ---------- */
+const FACE_DEFAULT={eyeStyle:'anime',eyeOpen:1,eyeSize:1,eyeSpacing:1,eyeY:0,eyeTilt:0,pupil:.55,iris:'#4a3426',lash:true,highlight:true,
+  browY:0,browTilt:0,browThick:1,browOn:true,mouthStyle:'smile',curve:.5,open:0,width:1,teeth:true,tongue:false,mouthY:0,
+  blush:0,tear:0,sweat:false,gloom:false,fang:false,vein:false,eyeRoll:0,eyeLookX:0};
+S.faceDefault=FACE_DEFAULT;
+const P=(o)=>Object.assign({},FACE_DEFAULT,o);
+S.expressions={
+ neutral:P({curve:.08,open:0,mouthStyle:'line',browY:0}),
+ smile:P({curve:.55,eyeStyle:'anime'}),
+ happy:P({curve:.7,open:.25,blush:.35,browY:.15,eyeSize:1.05}),
+ laugh:P({eyeStyle:'squint',curve:.9,open:.8,teeth:true,tongue:true,blush:.5,browY:.3}),
+ grin:P({curve:.8,open:.35,teeth:true,browY:.1,eyeTilt:-.08}),
+ joy:P({eyeStyle:'happyArc',curve:.85,open:.45,blush:.6,browY:.3}),
+ sparkle:P({eyeStyle:'sparkle',curve:.7,open:.3,blush:.5,browY:.3}),
+ love:P({eyeStyle:'heart',curve:.6,open:.2,blush:.8,browY:.25}),
+ sad:P({curve:-.5,browTilt:.8,browY:.1,eyeTilt:.12,eyeOpen:.85,pupil:.7}),
+ cry:P({curve:-.7,open:.55,browTilt:1,eyeTilt:.15,tear:1,blush:.3,eyeOpen:.8,pupil:.75}),
+ sob:P({eyeStyle:'closed',curve:-.8,open:.7,browTilt:1,tear:1,blush:.4}),
+ angry:P({curve:-.5,open:.2,browTilt:-1,browY:-.2,eyeTilt:-.18,eyeOpen:.78,pupil:.35,vein:true}),
+ furious:P({curve:-.7,open:.75,teeth:true,browTilt:-1,browY:-.3,eyeTilt:-.22,eyeOpen:.7,pupil:.25,vein:true,fang:true}),
+ worried:P({curve:-.25,browTilt:.9,browY:.25,eyeTilt:.1,sweat:true,pupil:.6,mouthStyle:'wave'}),
+ scared:P({curve:-.2,open:.5,browTilt:.8,browY:.5,eyeSize:1.18,pupil:.3,sweat:true,teeth:false,mouthStyle:'smile'}),
+ shock:P({mouthStyle:'o',open:.7,browY:.7,eyeSize:1.25,pupil:.28,eyeOpen:1.05}),
+ surprised:P({mouthStyle:'o',open:.4,browY:.5,eyeSize:1.12,pupil:.4}),
+ smug:P({mouthStyle:'smirk',curve:.6,browTilt:-.4,browY:.1,eyeOpen:.6}),
+ evil:P({curve:.9,open:.5,teeth:true,fang:true,browTilt:-.9,eyeOpen:.65,pupil:.3,eyeTilt:-.15}),
+ sleepy:P({eyeOpen:.35,curve:.05,mouthStyle:'line',browY:-.1}),
+ tired:P({eyeOpen:.55,curve:-.2,browTilt:.4,mouthStyle:'wave',gloom:true}),
+ deadpan:P({eyeOpen:.7,mouthStyle:'line',curve:0,pupil:.3,eyeStyle:'dot'}),
+ blank:P({eyeStyle:'dot',mouthStyle:'line',curve:0,browOn:false}),
+ wink:P({eyeStyle:'wink',curve:.7,open:.2,blush:.3}),
+ embarrassed:P({curve:.2,mouthStyle:'wave',blush:1,sweat:true,browTilt:.6,eyeTilt:.05}),
+ determined:P({curve:.3,browTilt:-.8,browY:-.1,eyeOpen:.9,pupil:.45,eyeTilt:-.1}),
+ gloom:P({curve:-.3,mouthStyle:'wave',gloom:true,eyeOpen:.6,browTilt:.5}),
+ cat:P({mouthStyle:'cat',curve:.5,eyeStyle:'anime',blush:.3}),
+ closed:P({eyeStyle:'closed',curve:.4}),
+ dizzy:P({eyeStyle:'spiral',mouthStyle:'wave',curve:0,open:.3})
+};
+S.expressionNames=()=>Object.keys(S.expressions);
+
+function faceCanvas(){const c=document.createElement('canvas');c.width=c.height=256;return c}
+function paintEye(g,cx,cy,side,p,skin,hair){
+  const sz=p.eyeSize,open=clamp(p.eyeOpen,.02,1.1);const rx=17*sz,ry=22*sz*open;
+  g.save();g.translate(cx,cy);g.rotate(p.eyeTilt*side*-1);g.lineCap='round';g.lineJoin='round';
+  const st=p.eyeStyle;
+  const dark='#2a1b18';
+  if(st==='closed'||(st==='wink'&&side<0)){g.strokeStyle=dark;g.lineWidth=7;g.beginPath();g.arc(0,2,rx*.85,Math.PI*.15,Math.PI*.85);g.stroke();
+    if(p.lash){g.lineWidth=5;g.beginPath();g.moveTo(rx*.8*side*-1,8);g.lineTo(rx*1.15*side*-1,14);g.stroke()}}
+  else if(st==='happyArc'){g.strokeStyle=dark;g.lineWidth=8;g.beginPath();g.arc(0,10,rx*.9,Math.PI*1.12,Math.PI*1.88);g.stroke()}
+  else if(st==='squint'){g.strokeStyle=dark;g.lineWidth=9;g.beginPath();g.moveTo(-rx*side*.9,-14);g.lineTo(rx*side*.7,2);g.lineTo(-rx*side*.9,18);g.stroke()}
+  else if(st==='sparkle'||st==='heart'){
+    g.fillStyle=st==='heart'?'#ff5a7a':'#fff';g.strokeStyle=dark;g.lineWidth=5;g.beginPath();g.ellipse(0,0,rx*1.05,ry*1.1,0,0,7);g.fill();g.stroke();
+    g.fillStyle=st==='heart'?'#ff5a7a':p.iris;if(st==='heart'){heart(g,0,2,rx*.8)}else{g.beginPath();g.ellipse(0,2,rx*.75,ry*.85,0,0,7);g.fill();g.fillStyle='#fff';star(g,-4,-6,7);star(g,6,8,4)}}
+  else if(st==='spiral'){g.strokeStyle=dark;g.lineWidth=4;g.beginPath();for(let a=0;a<14;a+=.2){const r=a*1.4;g.lineTo(Math.cos(a)*r,Math.sin(a)*r)}g.stroke()}
+  else if(st==='dot'){g.fillStyle=dark;g.beginPath();g.ellipse(0,0,rx*.55,Math.max(5,ry*.62),0,0,7);g.fill();if(p.highlight){g.fillStyle='#fff';g.beginPath();g.arc(-4,-5,3.4,0,7);g.fill()}}
+  else{ // anime eye
+    g.save();g.beginPath();g.ellipse(0,0,rx,ry,0,0,7);g.clip();
+    g.fillStyle='#fff';g.fillRect(-30,-30,60,60);
+    const ix=clamp(p.eyeLookX,-1,1)*5,pr=p.pupil,irx=rx*(.62+pr*.25),iry=Math.min(ry*1.02,24*sz*(.62+pr*.22));
+    const gr=g.createLinearGradient(0,-iry,0,iry);gr.addColorStop(0,shade(p.iris,.55));gr.addColorStop(.55,p.iris);gr.addColorStop(1,shade(p.iris,1.55));
+    g.fillStyle=gr;g.beginPath();g.ellipse(ix,2,irx,iry,0,0,7);g.fill();
+    g.fillStyle='#120b0a';g.beginPath();g.ellipse(ix,1,irx*(.3+pr*.5),iry*(.34+pr*.5),0,0,7);g.fill();
+    // shade under upper lid
+    g.fillStyle='rgba(0,0,0,.18)';g.fillRect(-30,-ry,60,ry*.4);
+    if(p.highlight){g.fillStyle='#fff';g.beginPath();g.ellipse(ix-irx*.35,-iry*.38,irx*.3,iry*.26,0,0,7);g.fill();g.beginPath();g.arc(ix+irx*.38,iry*.42,irx*.14,0,7);g.fill()}
+    g.restore();
+    g.strokeStyle=dark;g.lineWidth=6.5;g.beginPath();g.ellipse(0,0,rx,ry,0,Math.PI*1.04,Math.PI*1.96);g.stroke();
+    g.lineWidth=2.5;g.beginPath();g.ellipse(0,0,rx,ry,0,Math.PI*.1,Math.PI*.9);g.stroke();
+    if(p.lash){g.lineWidth=5;g.beginPath();g.moveTo(rx*.92*side*-1,-ry*.35);g.lineTo(rx*1.32*side*-1,-ry*.78);g.stroke()}
+  }
+  g.restore();
+}
+function star(g,x,y,r){g.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4,rr=i%2?r*.38:r;g.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}g.closePath();g.fill()}
+function heart(g,x,y,s){g.beginPath();g.moveTo(x,y+s*.9);g.bezierCurveTo(x-s*1.4,y,x-s*.7,y-s*1.1,x,y-s*.35);g.bezierCurveTo(x+s*.7,y-s*1.1,x+s*1.4,y,x,y+s*.9);g.fill()}
+function paintBrowFinal(g,cx,cy,side,p,hair){
+  if(!p.browOn)return;
+  const by=cy-37-p.browY*16;g.save();g.strokeStyle=shade(hair,.72);g.lineWidth=7*p.browThick;g.lineCap='round';
+  const inward=-side;           // direction (x) pointing to the face centre
+  const tilt=p.browTilt*13;      // +: inner end raised (worried), -: inner end lowered (angry)
+  const xi=cx+inward*17,xo=cx-inward*17;
+  g.beginPath();g.moveTo(xi,by-tilt);g.quadraticCurveTo(cx,by-6-tilt*.3,xo,by+tilt*.55);g.stroke();g.restore();
+}
+function paintMouth(g,p){
+  const cx=128,y0=180+p.mouthY*8,w=26*p.width,dark='#2a1b18';
+  g.save();g.lineCap='round';g.lineJoin='round';g.strokeStyle=dark;g.lineWidth=6;
+  const st=p.mouthStyle,c=p.curve,open=clamp(p.open,0,1);
+  if(st==='o'){g.fillStyle='#5a1f27';g.beginPath();g.ellipse(cx,y0+6,9+open*8,10+open*18,0,0,7);g.fill();g.lineWidth=4.5;g.stroke();g.fillStyle='#e0687a';g.beginPath();g.ellipse(cx,y0+16+open*10,6+open*3,4+open*4,0,0,7);g.fill()}
+  else if(st==='cat'){g.beginPath();g.moveTo(cx-w*.9,y0-3);g.quadraticCurveTo(cx-w*.5,y0+16,cx,y0+3);g.quadraticCurveTo(cx+w*.5,y0+16,cx+w*.9,y0-3);g.stroke()}
+  else if(st==='smirk'){g.beginPath();g.moveTo(cx-w*.7,y0+6);g.quadraticCurveTo(cx+w*.1,y0+10+c*8,cx+w*.95,y0-8-c*6);g.stroke()}
+  else if(st==='wave'){g.beginPath();g.moveTo(cx-w*.9,y0+2);for(let i=1;i<=6;i++){g.lineTo(cx-w*.9+i*w*.3,y0+2+(i%2?-5:5)*(1-c*.2))}g.stroke()}
+  else if(st==='line'||(open<.02&&Math.abs(c)<.12)){g.beginPath();g.moveTo(cx-w*.6,y0+2);g.lineTo(cx+w*.6,y0+2+c*4);g.stroke()}
+  else{
+    const drop=c*22,x0=cx-w,x1=cx+w;
+    if(open>.04){
+      const lower=drop+open*34+8;g.beginPath();g.moveTo(x0,y0);g.quadraticCurveTo(cx,y0+drop*2,x1,y0);g.quadraticCurveTo(cx,y0+lower*2+ (c<0?-6:0),x0,y0);g.closePath();
+      g.fillStyle='#5a1f27';g.fill();
+      g.save();g.clip();
+      if(p.teeth){g.fillStyle='#fff';g.fillRect(x0,y0-6,w*2,10+open*8)}
+      if(p.tongue){g.fillStyle='#e0687a';g.beginPath();g.ellipse(cx,y0+lower*.9,w*.55,9+open*10,0,0,7);g.fill()}
+      g.restore();g.strokeStyle=dark;g.lineWidth=5.5;g.stroke();
+      if(p.fang){g.fillStyle='#fff';g.strokeStyle=dark;g.lineWidth=2;[[x0+w*.35],[x1-w*.35]].forEach(([fx])=>{g.beginPath();g.moveTo(fx-4,y0+drop*.6);g.lineTo(fx+4,y0+drop*.6);g.lineTo(fx,y0+drop*.6+11);g.closePath();g.fill();g.stroke()})}
+    }else{g.beginPath();g.moveTo(x0,y0);g.quadraticCurveTo(cx,y0+drop*2,x1,y0);g.stroke();
+      g.lineWidth=4;g.beginPath();g.moveTo(x0,y0);g.lineTo(x0-3*Math.sign(c||1),y0+(c>0?-4:5));g.moveTo(x1,y0);g.lineTo(x1+3*Math.sign(c||1),y0+(c>0?-4:5));g.stroke()}
+  }
+  g.restore();
+}
+S.paintFace=function(canvas,params,skin,hair){
+  const p=Object.assign({},FACE_DEFAULT,params||{}),g=canvas.getContext('2d');skin=skin||'#f3cfa6';hair=hair||'#3a2a22';
+  g.clearRect(0,0,256,256);
+  const ey=112+p.eyeY*10,ex=46*p.eyeSpacing;
+  // blush
+  if(p.blush>0){[-1,1].forEach(s=>{const gr=g.createRadialGradient(128+s*70,150,2,128+s*70,150,30);gr.addColorStop(0,`rgba(255,96,110,${.55*p.blush})`);gr.addColorStop(1,'rgba(255,96,110,0)');g.fillStyle=gr;g.fillRect(128+s*70-34,116,68,68);
+    if(p.blush>.7){g.strokeStyle=`rgba(230,60,80,${.5*p.blush})`;g.lineWidth=3;g.lineCap='round';for(let i=0;i<3;i++){g.beginPath();g.moveTo(128+s*70-10+i*8,142);g.lineTo(128+s*70-4+i*8,156);g.stroke()}}})}
+  if(p.gloom){g.fillStyle='rgba(60,70,120,.35)';for(let i=0;i<4;i++){g.fillRect(70+i*32,28,7,50-i%2*10)}}
+  paintEye(g,128-ex,ey,-1,p,skin,hair);paintEye(g,128+ex,ey,1,p,skin,hair);
+  paintBrowFinal(g,128-ex,ey,-1,p,hair);paintBrowFinal(g,128+ex,ey,1,p,hair);
+  paintMouth(g,p);
+  if(p.tear>0){g.fillStyle='rgba(120,190,255,.9)';g.strokeStyle='rgba(60,130,220,.9)';g.lineWidth=2;[-1,1].forEach(s=>{const x=128+s*ex+s*8,y=ey+22;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+s*6+s*0,y+30,x+s*2,y+50*p.tear+10);g.quadraticCurveTo(x-s*10,y+30,x,y);g.fill();g.stroke()});
+    g.fillStyle='rgba(150,205,255,.7)';g.fillRect(128-ex-9,ey+14,6,26);g.fillRect(128+ex+3,ey+14,6,26)}
+  if(p.sweat){g.fillStyle='rgba(140,200,255,.95)';g.strokeStyle='#4a90d9';g.lineWidth=2.5;const x=204,y=54;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+16,y+22,x,y+30);g.quadraticCurveTo(x-16,y+22,x,y);g.fill();g.stroke()}
+  if(p.vein){g.strokeStyle='#e0303c';g.lineWidth=5;g.lineCap='round';const x=206,y=48;g.beginPath();g.moveTo(x-12,y);g.lineTo(x-3,y+3);g.moveTo(x+12,y);g.lineTo(x+3,y+3);g.moveTo(x-12,y+20);g.lineTo(x-3,y+16);g.moveTo(x+12,y+20);g.lineTo(x+3,y+16);g.stroke()}
+  return canvas};
+S.newFaceCanvas=faceCanvas;
+})();
+
+/* ---- part 2: hair, outfits, avatar, poses ---- */
+(function(){
+const S=window.Shorts,T3=THREE,{clamp,rnd,hashStr,shade,mix}=S.util;
+const V=(x,y,z)=>new T3.Vector3(x,y,z);
+
+/* ---------- tapered hair strand (clump) ---------- */
+function strand(pts,w0,th,hint,cRoot,cTip,seg){
+  seg=seg||10;const curve=new T3.CatmullRomCurve3(pts.map(p=>V(p[0],p[1],p[2])));const P=curve.getPoints(seg),N=P.length,ring=6;
+  const pos=[],colr=[],idx=[],hv=V(hint[0],hint[1],hint[2]);const c0=new T3.Color(cRoot),c1=new T3.Color(cTip),c=new T3.Color();
+  for(let i=0;i<N;i++){const t=i/(N-1),tan=curve.getTangent(t);let s=new T3.Vector3().crossVectors(tan,hv);if(s.lengthSq()<1e-4)s.set(1,0,0);s.normalize();
+    const u=new T3.Vector3().crossVectors(s,tan).normalize();const k=Math.pow(1-t,.75)*(t<.1?.55+t*4.5:1)+(i==N-1?0:.02);
+    const w=w0*k,h=th*Math.max(k,.05);c.copy(c0).lerp(c1,Math.pow(t,1.15));
+    for(let j=0;j<ring;j++){const a=j/ring*Math.PI*2;pos.push(P[i].x+s.x*Math.cos(a)*w+u.x*Math.sin(a)*h,P[i].y+s.y*Math.cos(a)*w+u.y*Math.sin(a)*h,P[i].z+s.z*Math.cos(a)*w+u.z*Math.sin(a)*h);colr.push(c.r,c.g,c.b)}}
+  for(let i=0;i<N-1;i++)for(let j=0;j<ring;j++){const a=i*ring+j,b=i*ring+(j+1)%ring,d=(i+1)*ring+j,e=(i+1)*ring+(j+1)%ring;idx.push(a,d,b,b,d,e)}
+  const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(pos,3));g.setAttribute('color',new T3.Float32BufferAttribute(colr,3));g.setIndex(idx);g.computeVertexNormals();return g}
+
+const hairMats={};
+function hairMat(){return hairMats.m||(hairMats.m=new T3.MeshStandardMaterial({vertexColors:true,roughness:.42,metalness:.02}))}
+function addStrand(grp,pts,w0,th,hint,cr,ct,seg){const m=new T3.Mesh(strand(pts,w0,th,hint,cr,ct,seg),hairMat());m.castShadow=true;grp.add(m);return m}
+function scalp(grp,color,o){o=o||{};
+  const g=new T3.SphereGeometry(1,28,18,0,Math.PI*2,0,Math.PI*(o.theta||.6));g.scale(o.rx||.57,o.ry||.52,o.rz||.55);g.translate(0,o.cy==null?.03:o.cy,-.035);
+  const ix=g.index.array,p=g.attributes.position,keep=[];
+  for(let i=0;i<ix.length;i+=3){const a=ix[i],b=ix[i+1],c=ix[i+2];const cz=(p.getZ(a)+p.getZ(b)+p.getZ(c))/3,cy=(p.getY(a)+p.getY(b)+p.getY(c))/3;
+    if(cz>(o.frontZ==null?.12:o.frontZ)&&cy<(o.hairline==null?.3:o.hairline))continue;keep.push(a,b,c)}
+  g.setIndex(keep);g.computeVertexNormals();
+  const n=p.count,cols=new Float32Array(n*3),c0=new T3.Color(color).multiplyScalar(.8),c1=new T3.Color(color),t=new T3.Color();
+  for(let i=0;i<n;i++){const k=clamp((p.getY(i)+.1)/.7,0,1);t.copy(c0).lerp(c1,k);cols[i*3]=t.r;cols[i*3+1]=t.g;cols[i*3+2]=t.b}
+  g.setAttribute('color',new T3.BufferAttribute(cols,3));
+  const m=new T3.Mesh(g,hairMat());m.castShadow=true;grp.add(m);return m}
+function crown(grp,o,cr,ct,R){
+  for(let i=0;i<o.n;i++){const a=i/o.n*Math.PI*2+(R()-.5)*(o.jit||.3);const r=o.r||.36,by=o.y||.4;
+    const bx=Math.cos(a)*r,bz=Math.sin(a)*r*.95-.03;if(bz>.28&&by<.5)continue;
+    const L=o.len*(1+(R()-.5)*(o.lv||.35)),out=(o.out||.25)*(1+(R()-.5)*.4),curl=(o.curl||0)*(R()<.5?-1:1);
+    const top=[bx*.8,by-.08,bz*.8],mid=[bx+Math.cos(a)*out*.45+curl*.3,by+L*.55,bz+Math.sin(a)*out*.45],tip=[bx+Math.cos(a)*out+curl,by+L,bz+Math.sin(a)*out];
+    addStrand(grp,[top,[bx,by,bz],mid,tip],o.w||.2,(o.w||.2)*.65,[Math.cos(a),0,Math.sin(a)],cr,ct)}}
+function fringe(grp,o,cr,ct,R){
+  for(let i=0;i<o.n;i++){const t=o.n==1?.5:i/(o.n-1),x=(t-.5)*2*(o.span||.4),sw=(o.sweep||0)+(R()-.5)*(o.jit||.05),L=o.len||.4;
+    addStrand(grp,[[x*.9,.4,.3],[x,.34,.43],[x+sw*.5,.34-L*.45,.5],[x+sw,.34-L,.5]],o.w||.2,.06,[0,0,1],cr,ct,8)}}
+function sideLocks(grp,len,cr,ct,w,front){
+  [-1,1].forEach(s=>addStrand(grp,[[s*.46,.3,.15],[s*.53,.05,.3],[s*.55,-.15,front||.38],[s*.5,-.1-len,front||.4]],w||.16,.07,[s,0,0],cr,ct,9))}
+function backSheet(grp,len,cr,ct,n){
+  n=n||7;for(let i=0;i<n;i++){const t=i/(n-1),x=(t-.5)*.9;addStrand(grp,[[x,.3,-.3],[x*1.05,-.05,-.52],[x*1.04,-.35,-.56],[x,-.35-len,-.5]],.17,.07,[0,0,-1],cr,ct,10)}}
+
+S.hairStyles=['spiky','spiky_tall','zenitsu','messy','side_part','bob','long','twintail','ponytail','bun','afro','curly','bald'];
+S.hairSpecs={};
+const num=(v,d)=>typeof v==='number'&&isFinite(v)?v:d;
+S.hairFromSpec=function(spec,color,tip,seed){
+  const G=new T3.Group();G.name='HairRoot';color=color||spec.color||'#2a1c14';tip=tip||spec.tip||mix(color,'#ffffff',.18);const R=rnd((seed||7)+13);
+  if(spec.scalp!==false)scalp(G,color,spec.scalp||{});
+  (spec.parts||[]).slice(0,60).forEach(p=>{
+    const c0=p.color||color,c1=p.tip||(p.color?mix(p.color,'#ffffff',.18):tip),cr=shade(c0,.78),ct=c1;
+    if(p.type==='crown')crown(G,Object.assign({},p,{n:Math.min(p.n||8,40)}),cr,ct,R);
+    else if(p.type==='fringe')fringe(G,Object.assign({},p,{n:Math.min(p.n||5,24)}),cr,ct,R);
+    else if(p.type==='sideLocks')sideLocks(G,num(p.len,.4),cr,ct,p.w,p.front);
+    else if(p.type==='backSheet')backSheet(G,num(p.len,.6),cr,ct,Math.min(p.n||7,20));
+    else if(p.type==='strand'&&Array.isArray(p.pts)&&p.pts.length>=2){const h=p.hint||[0,0,1];addStrand(G,p.pts,num(p.w,.2),num(p.th,.08),h,cr,ct,p.seg||10);
+      if(p.mirror)addStrand(G,p.pts.map(q=>[-q[0],q[1],q[2]]),num(p.w,.2),num(p.th,.08),[-h[0],h[1],h[2]],cr,ct,p.seg||10)}
+    else if(p.type==='sphere'){const m=new T3.Mesh(new T3.SphereGeometry(num(p.r,.25),16,12),hairMat());const g=m.geometry,pp=g.attributes.position,cs=[],a=new T3.Color(cr),b=new T3.Color(ct),t=new T3.Color();for(let i=0;i<pp.count;i++){t.copy(a).lerp(b,clamp((pp.getY(i)/num(p.r,.25)+1)/2,0,1));cs.push(t.r,t.g,t.b)}g.setAttribute('color',new T3.Float32BufferAttribute(cs,3));
+      const q=p.pos||[0,.6,-.1];m.position.set(q[0],q[1],q[2]);if(p.scale)m.scale.set(p.scale[0],p.scale[1],p.scale[2]);m.castShadow=true;G.add(m)}
+  });return G};
+S.makeHair=function(style,color,tip,seed,opts){
+  if(S.hairSpecs[style])return S.hairFromSpec(S.hairSpecs[style],color,tip,seed);
+  const G=new T3.Group();G.name='HairRoot';if(style==='bald')return G;
+  color=color||'#2a1c14';tip=tip||mix(color,'#ffffff',.18);const cr=shade(color,.78),ct=tip,R=rnd((seed||7)+hashStr(style));
+  if(style==='afro'){const g=new T3.SphereGeometry(1,24,16);g.scale(.72,.64,.7);g.translate(0,.3,-.05);const p=g.attributes.position,ix=g.index.array,keep=[];
+    for(let i=0;i<ix.length;i+=3){const a=ix[i],b=ix[i+1],c=ix[i+2];const cz=(p.getZ(a)+p.getZ(b)+p.getZ(c))/3,cy=(p.getY(a)+p.getY(b)+p.getY(c))/3;if(cz>.12&&cy<.35)continue;keep.push(a,b,c)}
+    g.setIndex(keep);g.computeVertexNormals();const cols=[];const c0=new T3.Color(cr),c1=new T3.Color(ct),t=new T3.Color();for(let i=0;i<p.count;i++){t.copy(c0).lerp(c1,clamp((p.getY(i)+.4)/1.1,0,1));cols.push(t.r,t.g,t.b)}
+    g.setAttribute('color',new T3.Float32BufferAttribute(cols,3));const m=new T3.Mesh(g,hairMat());m.castShadow=true;G.add(m);return G}
+  scalp(G,color);
+  switch(style){
+   case'spiky':crown(G,{n:11,len:.42,out:.28,y:.36,r:.34,w:.2},cr,ct,R);fringe(G,{n:4,len:.2,span:.34,sweep:.05,w:.2},cr,ct,R);break;
+   case'spiky_tall':crown(G,{n:9,len:.85,out:.22,y:.38,r:.3,w:.22,lv:.4,curl:.08},cr,ct,R);crown(G,{n:6,len:.5,out:.3,y:.34,r:.42,w:.2},cr,ct,R);fringe(G,{n:3,len:.13,span:.3,w:.2},cr,ct,R);break;
+   case'zenitsu':crown(G,{n:10,len:.4,out:.3,y:.36,r:.35,w:.2,curl:.1},cr,ct,R);fringe(G,{n:5,len:.34,span:.38,sweep:.06,w:.2},cr,ct,R);sideLocks(G,.75,cr,ct,.17,.4);
+     addStrand(G,[[-.08,.42,.25],[-.14,.3,.45],[-.2,.0,.52],[-.16,-.22,.5]],.15,.06,[0,0,1],cr,ct,9);addStrand(G,[[.1,.42,.25],[.18,.3,.45],[.24,.04,.52],[.2,-.2,.5]],.15,.06,[0,0,1],cr,ct,9);break;
+   case'messy':crown(G,{n:13,len:.36,out:.34,y:.34,r:.38,w:.19,lv:.55,curl:.12,jit:.5},cr,ct,R);fringe(G,{n:5,len:.3,span:.4,sweep:.09,jit:.12,w:.19},cr,ct,R);sideLocks(G,.15,cr,ct,.15);break;
+   case'curly':crown(G,{n:14,len:.3,out:.36,y:.34,r:.4,w:.24,lv:.4,curl:.22,jit:.5},cr,ct,R);fringe(G,{n:5,len:.24,span:.4,sweep:.08,jit:.1,w:.22},cr,ct,R);break;
+   case'side_part':fringe(G,{n:6,len:.28,span:.42,sweep:.16,w:.22},cr,ct,R);addStrand(G,[[-.3,.5,.1],[-.1,.62,.2],[.3,.52,.42],[.5,.2,.5]],.28,.1,[0,1,0],cr,ct,10);sideLocks(G,.05,cr,ct,.14);break;
+   case'bob':fringe(G,{n:6,len:.34,span:.42,w:.22},cr,ct,R);backSheet(G,.5,cr,ct,8);sideLocks(G,.42,cr,ct,.2);break;
+   case'long':fringe(G,{n:6,len:.34,span:.4,sweep:.06,w:.21},cr,ct,R);backSheet(G,1.15,cr,ct,9);sideLocks(G,1,cr,ct,.2,.36);break;
+   case'twintail':fringe(G,{n:6,len:.3,span:.4,w:.21},cr,ct,R);[-1,1].forEach(s=>addStrand(G,[[s*.5,.3,-.05],[s*.62,.16,-.1],[s*.85,-.35,-.1],[s*.7,-1.0,-.05]],.27,.14,[s,0,0],cr,ct,12));sideLocks(G,.2,cr,ct,.14);break;
+   case'ponytail':fringe(G,{n:5,len:.3,span:.4,sweep:.04,w:.21},cr,ct,R);addStrand(G,[[0,.3,-.4],[0,.35,-.7],[0,-.15,-.9],[0,-.9,-.78]],.3,.16,[1,0,0],cr,ct,12);sideLocks(G,.18,cr,ct,.14);break;
+   case'bun':fringe(G,{n:5,len:.3,span:.4,w:.21},cr,ct,R);{const b=new T3.Mesh(new T3.SphereGeometry(.26,16,12),hairMat());const cs=[];const pp=b.geometry.attributes.position;for(let i=0;i<pp.count;i++)cs.push(...new T3.Color(cr).lerp(new T3.Color(ct),(pp.getY(i)+.26)/.52).toArray());b.geometry.setAttribute('color',new T3.Float32BufferAttribute(cs,3));b.position.set(0,.64,-.08);b.castShadow=true;G.add(b)}sideLocks(G,.22,cr,ct,.14);break;
+  }
+  return G};
+
+/* ---------- patterns + cloth textures ---------- */
+const patCache={};
+S.patternTex=function(pattern,c1,c2){
+  if(!pattern||pattern==='solid')return null;const k=pattern+c1+c2;if(patCache[k])return patCache[k];
+  const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');g.fillStyle=c1;g.fillRect(0,0,128,128);g.fillStyle=c2;
+  if(pattern==='stripes'){for(let y=0;y<128;y+=32)g.fillRect(0,y,128,16)}
+  else if(pattern==='checker'){for(let y=0;y<4;y++)for(let x=0;x<4;x++)if((x+y)%2)g.fillRect(x*32,y*32,32,32)}
+  else if(pattern==='triangles'){g.fillRect(0,90,128,38);g.fillStyle=c2;for(let x=0;x<128;x+=32){g.beginPath();g.moveTo(x+16,64);g.lineTo(x+30,90);g.lineTo(x+2,90);g.closePath();g.fill()}g.fillStyle=c1;for(let x=0;x<128;x+=32){g.beginPath();g.moveTo(x+16,100);g.lineTo(x+30,126);g.lineTo(x+2,126);g.closePath();g.fill()}}
+  else if(pattern==='plaid'){g.globalAlpha=.55;for(let i=0;i<128;i+=32){g.fillRect(i,0,12,128);g.fillRect(0,i,128,12)}g.globalAlpha=1}
+  else if(pattern==='dots'){for(let y=16;y<128;y+=32)for(let x=16;x<128;x+=32){g.beginPath();g.arc(x,y,7,0,7);g.fill()}}
+  else if(pattern==='gradient'){const gr=g.createLinearGradient(0,0,0,128);gr.addColorStop(0,c1);gr.addColorStop(1,c2);g.fillStyle=gr;g.fillRect(0,0,128,128)}
+  else if(pattern==='star'){g.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,r=i%2?16:38;g.lineTo(64+Math.cos(a)*r,64+Math.sin(a)*r)}g.closePath();g.fill()}
+  const t=new T3.CanvasTexture(c);t.wrapS=t.wrapT=T3.RepeatWrapping;if(T3.sRGBEncoding)t.encoding=T3.sRGBEncoding;patCache[k]=t;return t};
+const clothMats={};
+function cloth(spec){spec=spec||{};const c=spec.color||'#888',p=spec.pattern||'solid',c2=spec.color2||'#222';const k=c+p+c2;
+  return clothMats[k]||(clothMats[k]=new T3.MeshStandardMaterial({color:p==='solid'||!S.patternTex(p,c,c2)?c:'#ffffff',map:S.patternTex(p,c,c2),roughness:.78,metalness:0}))}
+
+/* ---------- outfit presets ---------- */
+S.outfits={
+ school_gray:{top:{color:'#b7bcc8',sleeve:1},bottom:{color:'#3f4a5e',type:'pants'},shoes:'#6a4a35',extras:['collar','tie_red']},
+ school_navy:{top:{color:'#26324f',sleeve:1},bottom:{color:'#26324f',type:'pants'},shoes:'#222',extras:['collar','tie_red']},
+ school_skirt:{top:{color:'#f4f4f6',sleeve:.5},bottom:{color:'#3a2f5c',type:'skirt'},shoes:'#222',extras:['collar','bow_red']},
+ haori_yellow:{top:{color:'#f2b630',color2:'#fff6dc',pattern:'triangles',sleeve:1},bottom:{color:'#1e1e24',type:'pants'},shoes:'#e8e8e8',extras:['coat_flaps','belt_white']},
+ checker_green:{top:{color:'#2f8f6a',color2:'#16241e',pattern:'checker',sleeve:1},bottom:{color:'#1b1b22',type:'pants'},shoes:'#e8e0c8',extras:['belt_white','coat_flaps']},
+ hoodie_red:{top:{color:'#c93a3a',sleeve:1},bottom:{color:'#2a2d3a',type:'pants'},shoes:'#f2f2f2',extras:['hood']},
+ tee_blue:{top:{color:'#4a8fd9',sleeve:.35},bottom:{color:'#26324f',type:'pants'},shoes:'#f2f2f2',extras:[]},
+ tee_white_shorts:{top:{color:'#f4f4f4',sleeve:.35},bottom:{color:'#4a6aa8',type:'shorts'},shoes:'#e8e8e8',extras:[]},
+ gojo_white:{top:{color:'#eceff6',sleeve:1},bottom:{color:'#2c3f7a',type:'pants'},shoes:'#2c3f7a',extras:['belt_blue']},
+ suit_black:{top:{color:'#1c1c24',sleeve:1},bottom:{color:'#1c1c24',type:'pants'},shoes:'#111',extras:['collar','tie_red']},
+ pirate_red:{top:{color:'#d63a3a',sleeve:0},bottom:{color:'#2f56a8',type:'shorts'},shoes:'#a07040',extras:['strawhat']},
+ pajamas:{top:{color:'#8fb8e8',color2:'#ffffff',pattern:'stripes',sleeve:1},bottom:{color:'#8fb8e8',color2:'#ffffff',pattern:'stripes',type:'pants'},shoes:'#e8d0d0',extras:[]},
+ raincoat:{top:{color:'#f2d030',sleeve:1},bottom:{color:'#2a2d3a',type:'pants'},shoes:'#d63a3a',extras:['hood']},
+ dress_pink:{top:{color:'#f08fb0',sleeve:.2},bottom:{color:'#f08fb0',type:'skirt'},shoes:'#f4f4f4',extras:['bow_white']},
+ tracksuit:{top:{color:'#2a8f6a',sleeve:1},bottom:{color:'#2a8f6a',type:'pants'},shoes:'#f4f4f4',extras:['stripe_white']},
+ plain_tee:{top:{color:'#e8503a',sleeve:.35},bottom:{color:'#2a2d3a',type:'pants'},shoes:'#444',extras:[]}
+};
+S.outfitNames=()=>Object.keys(S.outfits);
+
+/* ---------- avatar ---------- */
+const DIM={legH:.95,legW:.46,legD:.46,torsoH:1.05,torsoW:.96,torsoD:.5,armW:.44,armL:1.0,headW:1,headH:.92,headD:.92};
+const PROPS={roblox:{s:.7,head:1},chibi:{s:.62,head:1.3},tall:{s:.78,head:.92}};
+const skinMats={};
+function skinMat(hex){return skinMats[hex]||(skinMats[hex]=new T3.MeshStandardMaterial({color:hex,roughness:.55,metalness:0,emissive:new T3.Color(hex).multiplyScalar(.07)}))}
+function mesh(geo,mat,x,y,z){const m=new T3.Mesh(geo,mat);m.position.set(x||0,y||0,z||0);m.castShadow=true;m.receiveShadow=true;return m}
+const RB=S.roundedBox;
+function part(parent,name,x,y,z){const g=new T3.Group();g.name=name;g.position.set(x,y,z);parent.add(g);return g}
+
+S.avatar=function(r){
+  r=Object.assign({name:'Kid',skin:'peach',proportion:'roblox',expr:'smile',blink:true,hair:{style:'spiky',color:'#2a1c14'},outfit:'plain_tee',scale:1,eyes:'#4a3426'},r||{});
+  const skin=S.skins[r.skin]||r.skin,PR=PROPS[r.proportion]||PROPS.roblox,d=DIM;
+  const root=new T3.Group();root.name=r.name;root.scale.setScalar(PR.s*r.scale);
+  const hips=part(root,'Hips',0,d.legH,0);
+  const sm=skinMat(skin);
+  // legs
+  [['LegL',1],['LegR',-1]].forEach(([n,s])=>{const p=part(hips,n,s*d.legW*.52,0,0);p.add(mesh(RB(d.legW,d.legH,d.legD,.14,6),sm,0,-d.legH/2,0));part(p,'Cloth',0,0,0)});
+  const torso=part(hips,'Torso',0,0,0);torso.add(mesh(RB(d.torsoW,d.torsoH,d.torsoD,.17,8),sm,0,d.torsoH/2,0));part(torso,'Cloth',0,0,0);
+  [['ArmL',1],['ArmR',-1]].forEach(([n,s])=>{const p=part(torso,n,s*(d.torsoW/2+d.armW/2+.015),d.torsoH-.1,0);p.add(mesh(RB(d.armW,d.armL,d.armW,.15,6),sm,0,-d.armL/2+.1,0));part(p,'Cloth',0,0,0)});
+  const neck=part(torso,'Head',0,d.torsoH,0);const hs=PR.head,hm=mesh(RB(d.headW*hs,d.headH*hs,d.headD*hs,.24*hs,9),sm,0,d.headH*hs/2+.01,0);hm.name='HeadMesh';neck.add(hm);
+  const hc=part(neck,'HeadC',0,d.headH*hs/2+.01,0);hc.scale.setScalar(hs);
+  // face decal
+  const cv=S.newFaceCanvas(),tex=new T3.CanvasTexture(cv);if(T3.sRGBEncoding)tex.encoding=T3.sRGBEncoding;tex.anisotropy=4;
+  const fp=new T3.Mesh(new T3.PlaneGeometry(.9,.9),new T3.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,toneMapped:false}));fp.name='Face';fp.position.set(0,-.02,d.headD/2+.004);fp.renderOrder=2;hc.add(fp);
+  const hairG=part(hc,'HairSlot',0,0,0);
+  root.userData.avatar=r;root.userData.faceTrack=[];
+  S._canvas.set(root,{cv,tex});
+  S.setHair(root,r.hair);S.dress(root,r.outfit);S.paint(root,r.expr);
+  (r.wear||[]).slice().forEach(w=>S.wear&&S.wear(root,typeof w==='string'?w:w.name,typeof w==='object'?w:{},true));
+  root.traverse(o=>{o.frustumCulled=true});
+  return root};
+S._canvas=new WeakMap();
+const P=(av,n)=>av.getObjectByName(n);
+S.part=P;
+
+S.setHair=function(av,hair,seed){
+  const r=av.userData.avatar;if(typeof hair==='string')hair={style:hair,color:r.hair&&r.hair.color};
+  r.hair=Object.assign({style:'spiky',color:'#2a1c14'},hair||{});const slot=P(av,'HairSlot');while(slot.children.length)slot.remove(slot.children[0]);
+  let H;if(String(r.hair.style).startsWith('asset:')&&S.loadWearable){H=S.loadWearable(r.hair.style.slice(6))||new T3.Group()}else H=S.makeHair(r.hair.style,r.hair.color,r.hair.tip,seed||hashStr(r.name));slot.add(H);S.paint(av,S._cur.get(av)||r.expr);return av};
+S.dress=function(av,outfit){
+  const r=av.userData.avatar;let o=typeof outfit==='string'?S.outfits[outfit]:outfit;if(!o)o=S.outfits.plain_tee;
+  if(typeof outfit==='string')r.outfit=outfit;else r.outfit=JSON.parse(JSON.stringify(outfit));
+  const d=DIM,skin=skinMat(S.skins[r.skin]||r.skin);
+  ['LegL','LegR','Torso','ArmL','ArmR'].forEach(n=>{const c=P(av,n).getObjectByName('Cloth');while(c&&c.children.length)c.remove(c.children[0])});
+  const top=Object.assign({color:'#e8503a',sleeve:.4},o.top),bot=Object.assign({color:'#2a2d3a',type:'pants'},o.bottom);
+  const tm=cloth(top),bm=cloth(bot),T_=P(av,'Torso').getObjectByName('Cloth');
+  T_.add(mesh(RB(d.torsoW*1.045,d.torsoH*.98,d.torsoD*1.1,.19,8),tm,0,d.torsoH/2+.01,0));
+  ['ArmL','ArmR'].forEach(n=>{const c=P(av,n).getObjectByName('Cloth'),L=d.armL*clamp(top.sleeve,0,1);if(L>.05){const h=Math.max(L,.3);c.add(mesh(RB(d.armW*1.14,h,d.armW*1.14,.16,6),tm,0,-h/2+.12,0))}});
+  const ex=o.extras||[];
+  // bottoms
+  if(bot.type==='skirt'){const sk=new T3.Mesh(new T3.CylinderGeometry(d.torsoW*.52,d.torsoW*.78,.55,24,1,true),new T3.MeshStandardMaterial({color:bm.color,map:bm.map,roughness:.8,side:T3.DoubleSide}));sk.position.set(0,-.2,0);sk.castShadow=true;P(av,'Torso').getObjectByName('Cloth').add(sk);
+    ['LegL','LegR'].forEach(n=>{});}
+  else{const len=bot.type==='shorts'?.42:.97;['LegL','LegR'].forEach(n=>{const c=P(av,n).getObjectByName('Cloth');c.add(mesh(RB(d.legW*1.1,d.legH*len,d.legD*1.1,.15,6),bm,0,-d.legH*len/2+.02,0))});
+    T_.add(mesh(RB(d.torsoW*1.05,.3,d.torsoD*1.1,.12,6),bm,0,.12,0))}
+  const shoeC=cloth({color:o.shoes||'#444'});['LegL','LegR'].forEach(n=>{const c=P(av,n).getObjectByName('Cloth');c.add(mesh(RB(d.legW*1.14,.2,d.legD*1.75,.09,5),shoeC,0,-d.legH+.1,d.legD*.22))});
+  // extras
+  const Tn=P(av,'Torso').getObjectByName('Cloth'),HC=P(av,'HeadC');
+  ex.forEach(e=>{
+    if(e==='collar'){[-1,1].forEach(s=>{const m=mesh(RB(.36,.2,.1,.04,4),cloth({color:'#f4f4f6'}),s*.17,d.torsoH-.02,d.torsoD/2+.03);m.rotation.z=s*-.6;Tn.add(m)})}
+    else if(e.startsWith('tie_')){const c=e==='tie_red'?'#c33':'#335';Tn.add(mesh(RB(.13,.55,.05,.03,3),cloth({color:c}),0,d.torsoH*.62,d.torsoD/2+.07));Tn.add(mesh(RB(.17,.14,.06,.04,3),cloth({color:c}),0,d.torsoH-.1,d.torsoD/2+.07))}
+    else if(e.startsWith('bow_')){const c=e==='bow_red'?'#c33':'#fff';[-1,1].forEach(s=>{const m=mesh(RB(.2,.14,.06,.04,3),cloth({color:c}),s*.12,d.torsoH-.1,d.torsoD/2+.07);m.rotation.z=s*.35;Tn.add(m)});Tn.add(mesh(RB(.09,.09,.07,.03,3),cloth({color:c}),0,d.torsoH-.1,d.torsoD/2+.08))}
+    else if(e.startsWith('belt')){const c=e==='belt_blue'?'#2c3f7a':'#f2f2f2';Tn.add(mesh(RB(d.torsoW*1.08,.14,d.torsoD*1.14,.05,4),cloth({color:c}),0,.2,0))}
+    else if(e==='stripe_white'){[-1,1].forEach(s=>Tn.add(mesh(RB(.05,d.torsoH*.9,d.torsoD*1.12,.02,2),cloth({color:'#fff'}),s*(d.torsoW/2+.02),d.torsoH/2,0)))}
+    else if(e==='coat_flaps'){[-1,1].forEach(s=>{const m=mesh(RB(.4,.62,d.torsoD*1.2,.08,5),tm,s*.3,-.18,.0);m.rotation.z=s*.06;Tn.add(m)});Tn.add(mesh(RB(.04,d.torsoH*.92,.03,.01,2),cloth({color:'#111'}),0,d.torsoH/2,d.torsoD/2+.07));
+      Tn.add(mesh(RB(.3,d.torsoH*.9,.06,.03,3),cloth({color:'#1a1a1f'}),0,d.torsoH/2,d.torsoD/2+.07))}
+    else if(e==='hood'){const m=mesh(RB(.8,.3,.5,.14,5),tm,0,d.torsoH+.02,-.12);Tn.add(m)}
+    else if(e==='scarf'){Tn.add(mesh(RB(.7,.2,.6,.09,5),cloth({color:'#c33'}),0,d.torsoH+.04,0));Tn.add(mesh(RB(.2,.6,.06,.03,3),cloth({color:'#c33'}),.25,d.torsoH-.3,d.torsoD/2+.06))}
+    else if(e==='cape'){const m=mesh(RB(.95,1.25,.06,.03,3),cloth({color:'#c33'}),0,d.torsoH/2-.25,-d.torsoD/2-.1);m.rotation.x=.08;Tn.add(m)}
+    else if(e==='backpack'){Tn.add(mesh(RB(.7,.8,.3,.12,5),cloth({color:'#d9803a'}),0,d.torsoH*.5,-d.torsoD/2-.15))}
+    else if(e==='glasses'){[-1,1].forEach(s=>{const m=new T3.Mesh(new T3.TorusGeometry(.13,.02,8,20),new T3.MeshStandardMaterial({color:'#222'}));m.position.set(s*.2,.0,.47);HC.add(m)});HC.add(mesh(new T3.BoxGeometry(.12,.025,.02),cloth({color:'#222'}),0,.0,.47))}
+    else if(e==='headband'){HC.add(mesh(RB(1.03,.12,.98,.05,4),cloth({color:'#e8503a'}),0,.32,-.01))}
+    else if(e==='cap'){const m=mesh(new T3.SphereGeometry(.56,16,10,0,Math.PI*2,0,Math.PI*.5),cloth({color:'#d63a3a'}),0,.12,-.03);m.scale.set(1,.85,1);HC.add(m);HC.add(mesh(RB(.8,.05,.5,.02,3),cloth({color:'#a82a2a'}),0,.14,.45))}
+    else if(e==='strawhat'){HC.add(mesh(new T3.CylinderGeometry(.9,.9,.05,24),cloth({color:'#e8c466'}),0,.34,0));const m=mesh(new T3.CylinderGeometry(.48,.52,.38,20),cloth({color:'#e8c466'}),0,.52,0);HC.add(m);HC.add(mesh(new T3.CylinderGeometry(.5,.52,.1,20),cloth({color:'#d63a3a'}),0,.4,0))}
+    else if(e==='mask'){HC.add(mesh(RB(.7,.3,.1,.05,3),cloth({color:'#e8f0f8'}),0,-.22,.46))}
+  });
+  Tn.children.forEach(c=>c.traverse&&c.traverse(n=>{n.castShadow=true}));
+  return av};
+
+/* ---------- poses ---------- */
+const POSE_BASE={al:[0,.08],ar:[0,-.08],ll:0,lr:0,torso:[0,0,0],head:[0,0,0],hip:0};
+S.poses={
+ idle:{},
+ cheer:{al:[0,2.55],ar:[0,-2.55],head:[-.15,0,0],hip:.05},
+ wave:{al:[0,2.5],head:[0,.1,.08]},
+ hug:{al:[-1.15,-.75],ar:[-1.15,.75],torso:[.06,0,0],head:[.18,0,0]},
+ fist:{al:[-2.1,.1],head:[0,0,0],torso:[0,-.2,0]},
+ fists:{al:[-1.5,.5],ar:[-1.5,-.5],head:[.1,0,0]},
+ point:{ar:[-1.57,-.12],head:[0,-.2,0]},
+ shrug:{al:[0,.7],ar:[0,-.7],head:[0,0,.18]},
+ sad:{al:[.1,.05],ar:[.1,-.05],torso:[.2,0,0],head:[.4,0,0]},
+ shock:{al:[-.3,.9],ar:[-.3,-.9],head:[-.22,0,0],torso:[-.08,0,0],hip:.06},
+ think:{al:[-2.0,-.55],head:[.15,.2,.1]},
+ hands_up:{al:[-.2,1.9],ar:[-.2,-1.9],head:[-.1,0,0]},
+ facepalm:{al:[-2.4,-.3],head:[.4,0,0],torso:[.12,0,0]},
+ cover_ears:{al:[-2.3,.9],ar:[-2.3,-.9],head:[.2,0,0]},
+ sit:{ll:-1.5,lr:-1.5,hip:-.5,al:[-.5,.1],ar:[-.5,-.1]},
+ lean:{torso:[.25,0,.1],head:[-.1,0,0]},
+ look_up:{head:[-.45,0,0]},
+ look_down:{head:[.5,0,0]},
+ stiff:{al:[0,.05],ar:[0,-.05]},
+ fall_back:{torso:[-.9,0,0],head:[-.3,0,0],al:[0,1.2],ar:[0,-1.2],hip:-.1}
+};
+S.poseNames=()=>Object.keys(S.poses);
+function chan(av){const Q=n=>P(av,n);return{al:Q('ArmL'),ar:Q('ArmR'),ll:Q('LegL'),lr:Q('LegR'),torso:Q('Torso'),head:Q('Head'),hip:Q('Hips')}}
+S.setPose=function(av,pose,f,interp){
+  const p=Object.assign({},POSE_BASE,typeof pose==='string'?(S.poses[pose]||{}):pose),c=chan(av),i=interp||'smooth';
+  const k=(o,path,v)=>key(o,path,f,v,i);
+  k(c.al,'rotation.x',p.al[0]);k(c.al,'rotation.z',p.al[1]);k(c.ar,'rotation.x',p.ar[0]);k(c.ar,'rotation.z',p.ar[1]);
+  k(c.ll,'rotation.x',p.ll);k(c.lr,'rotation.x',p.lr);
+  ['x','y','z'].forEach((a,j)=>{k(c.torso,'rotation.'+a,p.torso[j]);k(c.head,'rotation.'+a,p.head[j])});
+  k(c.hip,'position.y',DIM.legH+p.hip);return av};
+S.act=function(av,name,f0,f1,o){
+  o=o||{};const c=chan(av),amp=o.amp||1;
+  const K=(ob,path,f,v,i)=>key(ob,path,f,v,i||'smooth');
+  if(name==='walk'||name==='run'){const per=name==='run'?8:12,A=(name==='run'?1.0:.62)*amp;let n=0;
+    for(let f=f0;f<=f1;f+=per/2,n++){const s=n%2?1:-1;K(c.ll,'rotation.x',f,s*A);K(c.lr,'rotation.x',f,-s*A);K(c.al,'rotation.x',f,-s*A*.8);K(c.ar,'rotation.x',f,s*A*.8);K(c.hip,'position.y',f,DIM.legH+(n%2?0:.06)*amp);K(c.torso,'rotation.y',f,s*.08*amp)}}
+  else if(name==='wave'){let n=0;for(let f=f0;f<=f1;f+=5,n++){K(c.al,'rotation.z',f,2.4+(n%2?.35:-.2));K(c.al,'rotation.x',f,0)}}
+  else if(name==='laugh'){let n=0;for(let f=f0;f<=f1;f+=4,n++){K(c.hip,'position.y',f,DIM.legH+(n%2?.07:0));K(c.head,'rotation.x',f,n%2?-.35:-.15);K(c.torso,'rotation.x',f,n%2?-.1:.05)}}
+  else if(name==='shake'||name==='tremble'){let n=0;for(let f=f0;f<=f1;f+=2,n++){K(c.torso,'rotation.z',f,(n%2?1:-1)*.05*amp,'linear');K(c.head,'rotation.z',f,(n%2?-1:1)*.06*amp,'linear')}}
+  else if(name==='talk'){const R=rnd(hashStr(av.name)+f0);let n=0;for(let f=f0;f<=f1;f+=6,n++){K(c.head,'rotation.x',f,(R()-.3)*.18);K(c.head,'rotation.y',f,(R()-.5)*.3);K(c.al,'rotation.z',f,.2+R()*.9*(n%3==0?1:.2));K(c.al,'rotation.x',f,-R()*.8*(n%3==0?1:.2))}}
+  else if(name==='breathe'||name==='idle'){let n=0;for(let f=f0;f<=f1;f+=24,n++){K(c.hip,'position.y',f,DIM.legH+(n%2?.025:0))}}
+  else if(name==='nod'){let n=0;for(let f=f0;f<=f1;f+=6,n++)K(c.head,'rotation.x',f,n%2?.3:-.02)}
+  else if(name==='headshake'){let n=0;for(let f=f0;f<=f1;f+=5,n++)K(c.head,'rotation.y',f,n%2?.4:-.4)}
+  else if(name==='jump'){const m=Math.round((f0+f1)/2);K(c.hip,'position.y',f0,DIM.legH);K(c.hip,'position.y',m,DIM.legH+.9*amp);K(c.hip,'position.y',f1,DIM.legH);S.setPose(av,'cheer',m,'smooth')}
+  return av};
+S.moveTo=function(av,x,z,f0,f1,o){
+  o=o||{};const p=av.position;key(av,'position.x',f0,p.x,'linear');key(av,'position.z',f0,p.z,'linear');
+  const dx=x-p.x,dz=z-p.z;if(o.face!==false&&(Math.abs(dx)+Math.abs(dz))>.01){key(av,'rotation.y',f0,Math.atan2(dx,dz),'smooth');}
+  key(av,'position.x',f1,x,'linear');key(av,'position.z',f1,z,'linear');if(o.walk!==false)S.act(av,o.run?'run':'walk',f0,f1);
+  if(o.faceEnd!=null)key(av,'rotation.y',f1+1,o.faceEnd,'smooth');return av};
+S.hipBase=DIM.legH;
+})();
+
+/* ---- part 3: face/bubble tracks, captions, sets, look, shots, director ---- */
+(function(){
+const S=window.Shorts,T3=THREE,{clamp,rnd,hashStr,shade,mix}=S.util,P=S.part;
+const D2R=Math.PI/180;
+S.userExpr={};
+S._cur=new WeakMap();S._last=new WeakMap();
+const neutral=()=>S.expressions.neutral;
+S.getExpr=function(e){if(!e)return neutral();if(typeof e==='object')return Object.assign({},S.faceDefault,e);return S.expressions[e]||S.userExpr[e]||neutral()};
+S.paint=function(av,expr,blink){
+  const r=av.userData.avatar;let c=S._canvas.get(av);if(!c){const fp=av.getObjectByName('Face');if(!fp)return;const cv=S.newFaceCanvas(),tex=new T3.CanvasTexture(cv);if(T3.sRGBEncoding)tex.encoding=T3.sRGBEncoding;fp.material.map=tex;fp.material.needsUpdate=true;c={cv,tex};S._canvas.set(av,c)}let p=S.getExpr(expr);
+  if(blink&&['anime','dot','sparkle','heart'].includes(p.eyeStyle))p=Object.assign({},p,{eyeStyle:'closed'});
+  S.paintFace(c.cv,p,S.skins[r.skin]||r.skin,(r.hair&&r.hair.color)||'#3a2a22');c.tex.needsUpdate=true;S._cur.set(av,expr);return av};
+/* record an expression change on the timeline */
+S.expr=function(av,expr,f){
+  f=Math.round(f==null?frame:f);const tr=av.userData.faceTrack||(av.userData.faceTrack=[]);const p=S.getExpr(expr);
+  const e=tr.find(t=>t.f===f);const ent={f,e:typeof expr==='string'?expr:'custom',p};
+  if(e)Object.assign(e,ent);else tr.push(ent);tr.sort((a,b)=>a.f-b.f);S._last.delete(av);S.applyAvatar(av,frame);return av};
+S.avatars=function(){const a=[];scene.traverse(o=>{if(o.userData&&o.userData.avatar&&o.getObjectByName)a.push(o)});return a};
+S.applyAvatar=function(av,f){
+  const tr=av.userData.faceTrack;
+  if(tr&&tr.length){let e=tr[0];for(const t of tr){if(t.f<=f)e=t;else break}
+    let blink=false;if(av.userData.avatar.blink!==false){const per=84+hashStr(av.name)%40,ph=(f+hashStr(av.name)%30)%per;blink=ph<3&&f>e.f+4}
+    const key=e.f+'|'+blink+'|'+(e.e);if(S._last.get(av)!==key){S._last.set(av,key);S.paint(av,e.p,blink)}}
+  const bt=av.userData.bubbleTrack;if(bt&&bt.length){let b=null;for(const t of bt){if(t.f<=f)b=t;else break}
+    const sp=av.getObjectByName('Bubble');if(sp&&b){const k=JSON.stringify(b.icon);if(sp.userData._k!==k){sp.userData._k=k;S.setBubbleIcon(sp,b.icon,av)}}}};
+S.applyFrame=function(f){
+  let gc=null;scene.children.forEach(o=>{const r=o.userData&&o.userData.showRanges;if(r){const v=r.some(x=>f>=x[0]&&f<x[1]);if(o.visible!==v)o.visible=v;if(v&&o.userData.ground)gc=o.userData.ground}});
+  if(gc){const gr=scene.getObjectByName('Ground');if(gr&&gr.material.color.getHexString()!==gc.slice(1))gr.material.color.set(gc)}
+  S.avatars().forEach(a=>S.applyAvatar(a,f))};
+/* freeze the current value of an object's tracks at frame f (stops blending across a cut) */
+S.hold=function(obj,f,filter){Object.values(T).forEach(t=>{if(t.o===obj&&(!filter||filter.test(t.p))){try{addKey(obj,t.p,f,ev(t,f),'step')}catch(e){}}})};
+(function hook(){const o=window.setFrame;if(typeof o==='function'&&!o.__shorts){const n=function(f){o.apply(this,arguments);try{S.applyFrame(f)}catch(e){console.warn('shorts',e)}};n.__shorts=1;window.setFrame=n}})();
+
+/* ---------- thought bubbles / floating icons ---------- */
+function cloud(g,cx,cy,R){g.fillStyle='#fff';g.strokeStyle='#15151a';g.lineWidth=7;g.beginPath();const n=13;for(let i=0;i<n;i++){const a=i/n*Math.PI*2;g.arc(cx+Math.cos(a)*R*.74,cy+Math.sin(a)*R*.7,R*.3,a-1.55,a+1.55)}g.closePath();g.fill();g.stroke();g.beginPath();g.arc(cx,cy,R*.82,0,7);g.fill()}
+function iconDraw(g,icon,cx,cy,R,av){
+  const lw=Math.max(4,R*.07);g.lineCap='round';g.lineJoin='round';
+  if(typeof icon==='string'&&icon.startsWith('avatar:')){const [,nm,ex]=icon.split(':');let o=null;scene.traverse(x=>{if(!o&&x.userData&&x.userData.avatar&&x.name===nm)o=x});
+    g.fillStyle='#cfe3f7';g.beginPath();g.arc(cx,cy,R*.82,0,7);g.fill();g.strokeStyle='#15151a';g.lineWidth=lw*.6;g.stroke();
+    if(o){const r=o.userData.avatar,skin=S.skins[r.skin]||r.skin,hc=(r.hair&&r.hair.color)||'#222',tipc=(r.hair&&r.hair.tip)||shade(hc,1.1);g.save();g.beginPath();g.arc(cx,cy,R*.8,0,7);g.clip();
+      const hw=R*.95;g.fillStyle=skin;rr(g,cx-hw/2,cy-hw*.46,hw,hw*.95,hw*.22);g.fill();
+      const cv=document.createElement('canvas');cv.width=cv.height=256;S.paintFace(cv,S.getExpr(ex||S._cur.get(o)||'smile'),skin,hc);g.drawImage(cv,cx-hw*.5,cy-hw*.5,hw,hw);
+      g.fillStyle=hc;g.beginPath();g.moveTo(cx-hw*.55,cy-hw*.12);g.quadraticCurveTo(cx-hw*.62,cy-hw*.62,cx-hw*.2,cy-hw*.62);g.lineTo(cx-hw*.3,cy-hw*.9);g.lineTo(cx,cy-hw*.66);g.lineTo(cx+hw*.28,cy-hw*.92);g.lineTo(cx+hw*.22,cy-hw*.62);g.quadraticCurveTo(cx+hw*.62,cy-hw*.6,cx+hw*.55,cy-hw*.12);g.lineTo(cx+hw*.42,cy-hw*.32);g.quadraticCurveTo(cx,cy-hw*.46,cx-hw*.42,cy-hw*.3);g.closePath();g.fill();g.restore()}
+    return}
+  if(typeof icon==='string'&&icon.startsWith('text:')){g.fillStyle='#15151a';g.font='900 '+R*.9+'px Arial Black,Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(icon.slice(5),cx,cy);return}
+  const I=icon;
+  if(I==='fire'){const f=(c,k)=>{g.fillStyle=c;g.beginPath();g.moveTo(cx,cy-R*.85*k);g.bezierCurveTo(cx+R*.2*k,cy-R*.4*k,cx+R*.7*k,cy-R*.1*k,cx+R*.55*k,cy+R*.4*k);g.bezierCurveTo(cx+R*.4*k,cy+R*.85*k,cx-R*.4*k,cy+R*.85*k,cx-R*.55*k,cy+R*.4*k);g.bezierCurveTo(cx-R*.7*k,cy-R*.1*k,cx-R*.25*k,cy-R*.3*k,cx,cy-R*.85*k);g.fill()};f('#f2641c',1);f('#ffb21e',.72);f('#fff0a0',.4)}
+  else if(I==='water'){g.fillStyle='#35a3f0';g.strokeStyle='#1c6fb8';g.lineWidth=lw;g.beginPath();g.moveTo(cx,cy-R*.85);g.bezierCurveTo(cx+R*.2,cy-R*.4,cx+R*.65,cy+R*.05,cx+R*.5,cy+R*.45);g.bezierCurveTo(cx+R*.35,cy+R*.85,cx-R*.35,cy+R*.85,cx-R*.5,cy+R*.45);g.bezierCurveTo(cx-R*.65,cy+R*.05,cx-R*.2,cy-R*.4,cx,cy-R*.85);g.fill();g.stroke();g.fillStyle='rgba(255,255,255,.6)';g.beginPath();g.ellipse(cx-R*.2,cy+R*.15,R*.08,R*.22,.3,0,7);g.fill()}
+  else if(I==='mic'||I==='mic_off'){g.strokeStyle='#27b567';g.fillStyle='#27b567';g.lineWidth=lw*1.6;rr(g,cx-R*.22,cy-R*.75,R*.44,R*.8,R*.22);g.fill();g.beginPath();g.arc(cx,cy-R*.05,R*.42,0,Math.PI);g.stroke();g.beginPath();g.moveTo(cx,cy+R*.4);g.lineTo(cx,cy+R*.7);g.moveTo(cx-R*.25,cy+R*.7);g.lineTo(cx+R*.25,cy+R*.7);g.stroke();if(I==='mic_off'){g.strokeStyle='#e03030';g.lineWidth=lw*1.8;g.beginPath();g.moveTo(cx-R*.6,cy-R*.7);g.lineTo(cx+R*.6,cy+R*.7);g.stroke()}}
+  else if(I==='heart'){g.fillStyle='#ff4d73';g.strokeStyle='#a01c3c';g.lineWidth=lw;g.beginPath();g.moveTo(cx,cy+R*.7);g.bezierCurveTo(cx-R*1.1,cy-R*.1,cx-R*.6,cy-R*.9,cx,cy-R*.3);g.bezierCurveTo(cx+R*.6,cy-R*.9,cx+R*1.1,cy-R*.1,cx,cy+R*.7);g.fill();g.stroke()}
+  else if(I==='question'||I==='exclaim'){g.fillStyle=I==='question'?'#f2b630':'#e8403a';g.strokeStyle='#15151a';g.lineWidth=lw*.8;g.font='900 '+R*1.7+'px Arial Black,Arial';g.textAlign='center';g.textBaseline='middle';const t=I==='question'?'?':'!';g.strokeText(t,cx,cy+R*.05);g.fillText(t,cx,cy+R*.05)}
+  else if(I==='sparkle'||I==='star'){g.fillStyle='#ffd23a';g.strokeStyle='#c98a00';g.lineWidth=lw*.7;g.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,r=i%2?R*.4:R*.85;g.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r)}g.closePath();g.fill();g.stroke()}
+  else if(I==='skull'){g.fillStyle='#f4f4f4';g.strokeStyle='#15151a';g.lineWidth=lw*.7;g.beginPath();g.arc(cx,cy-R*.1,R*.6,0,7);g.fill();g.stroke();rr(g,cx-R*.3,cy+R*.3,R*.6,R*.4,R*.1);g.fill();g.stroke();g.fillStyle='#15151a';g.beginPath();g.arc(cx-R*.22,cy-R*.1,R*.14,0,7);g.arc(cx+R*.22,cy-R*.1,R*.14,0,7);g.fill()}
+  else if(I==='money'){g.fillStyle='#2fb760';g.strokeStyle='#15151a';g.lineWidth=lw*.6;g.beginPath();g.arc(cx,cy,R*.7,0,7);g.fill();g.stroke();g.fillStyle='#fff';g.font='900 '+R*1.1+'px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText('$',cx,cy+R*.04)}
+  else if(I==='zzz'){g.fillStyle='#4a6aa8';g.font='900 '+R*.9+'px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText('Z',cx-R*.3,cy+R*.3);g.font='900 '+R*.7+'px Arial';g.fillText('z',cx+R*.2,cy-R*.1);g.font='900 '+R*.5+'px Arial';g.fillText('z',cx+R*.5,cy-R*.5)}
+  else if(I==='sun'){g.fillStyle='#ffc933';g.strokeStyle='#ffc933';g.lineWidth=lw;g.beginPath();g.arc(cx,cy,R*.4,0,7);g.fill();for(let i=0;i<8;i++){const a=i*Math.PI/4;g.beginPath();g.moveTo(cx+Math.cos(a)*R*.55,cy+Math.sin(a)*R*.55);g.lineTo(cx+Math.cos(a)*R*.8,cy+Math.sin(a)*R*.8);g.stroke()}}
+  else if(I==='music'){g.fillStyle='#15151a';g.strokeStyle='#15151a';g.lineWidth=lw;g.beginPath();g.ellipse(cx-R*.25,cy+R*.45,R*.22,R*.16,-.3,0,7);g.fill();g.beginPath();g.moveTo(cx-R*.05,cy+R*.4);g.lineTo(cx-R*.05,cy-R*.6);g.lineTo(cx+R*.4,cy-R*.4);g.stroke()}
+  else if(I==='check'||I==='x'){g.strokeStyle=I==='check'?'#27b567':'#e03030';g.lineWidth=lw*2;g.beginPath();if(I==='check'){g.moveTo(cx-R*.5,cy);g.lineTo(cx-R*.12,cy+R*.4);g.lineTo(cx+R*.55,cy-R*.4)}else{g.moveTo(cx-R*.5,cy-R*.5);g.lineTo(cx+R*.5,cy+R*.5);g.moveTo(cx+R*.5,cy-R*.5);g.lineTo(cx-R*.5,cy+R*.5)}g.stroke()}
+  else{g.fillStyle='#8aa0c0';g.beginPath();g.arc(cx,cy,R*.5,0,7);g.fill()}
+}
+function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+S.bubbleCanvas=function(icon,style){
+  const c=document.createElement('canvas');c.width=c.height=320;const g=c.getContext('2d');
+  const floaty=['fire','water','mic','mic_off','heart','question','exclaim','sparkle','star','skull','money','zzz','sun','music','check','x'].includes(icon)&&style!=='cloud';
+  if(!floaty)cloud(g,160,150,140);iconDraw(g,icon,160,floaty?160:150,floaty?120:104);return c};
+S.setBubbleIcon=function(sp,icon){const c=S.bubbleCanvas(icon,sp.userData.bstyle);const t=new T3.CanvasTexture(c);if(T3.sRGBEncoding)t.encoding=T3.sRGBEncoding;if(sp.material.map)sp.material.map.dispose();sp.material.map=t;sp.material.needsUpdate=true};
+S.bubble=function(av,icon,f,o){
+  o=o||{};f=Math.round(f==null?frame:f);let sp=av.getObjectByName('Bubble');const sc=(o.size||1.35)/(av.scale.x||1);
+  if(!sp){sp=new T3.Sprite(new T3.SpriteMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false}));sp.name='Bubble';sp.renderOrder=20;sp.position.set(.42,4.2,0);sp.scale.set(.001,.001,1);av.add(sp);
+    [['BubbleDot1',.2,.06,3.28],['BubbleDot2',.12,-.03,3.1]].forEach(([n,s,x,y])=>{const d=new T3.Sprite(new T3.SpriteMaterial({color:'#ffffff',depthTest:false,toneMapped:false}));d.name=n;d.renderOrder=19;d.scale.set(s/(av.scale.x||1)*1.3,s/(av.scale.x||1)*1.3,1);d.position.set(x,y,0);av.add(d)})}
+  sp.userData.bstyle=o.style||'auto';const bt=av.userData.bubbleTrack||(av.userData.bubbleTrack=[]);
+  const hasKeys=Object.values(T).some(t=>t.o===sp);if(!hasKeys){key(sp,'scale.x',0,.001,'step');key(sp,'scale.y',0,.001,'step')}
+  const dots=[av.getObjectByName('BubbleDot1'),av.getObjectByName('BubbleDot2')];
+  if(icon==null||icon===false){bt.push({f,icon:null});bt.sort((a,b)=>a.f-b.f);[sp,...dots].forEach(s=>{key(s,'scale.x',f,.001,'linear');key(s,'scale.y',f,.001,'linear')});return av}
+  const ex=bt.findIndex(t=>t.f===f);if(ex>=0)bt[ex].icon=icon;else bt.push({f,icon});bt.sort((a,b)=>a.f-b.f);
+  S.setBubbleIcon(sp,icon);sp.userData._k=JSON.stringify(icon);
+  key(sp,'scale.x',Math.max(0,f-1),.001,'bounce');key(sp,'scale.y',Math.max(0,f-1),.001,'bounce');
+  key(sp,'scale.x',f+5,sc*1.15,'smooth');key(sp,'scale.y',f+5,sc*1.15,'smooth');key(sp,'scale.x',f+9,sc,'smooth');key(sp,'scale.y',f+9,sc,'smooth');
+  dots.forEach((d,i)=>{const base=(i?.12:.2)/(av.scale.x||1)*1.3;key(d,'scale.x',Math.max(0,f-1),.001,'smooth');key(d,'scale.y',Math.max(0,f-1),.001,'smooth');key(d,'scale.x',f+4,base,'smooth');key(d,'scale.y',f+4,base,'smooth')});
+  return av};
+
+/* ---------- captions in the reference style ---------- */
+function resAspect(){const v=($('#res')||{}).value||'720x1280',[w,h]=v.split('x').map(Number);return w/h}
+S.captionCanvas=function(text,o){
+  o=o||{};const c=document.createElement('canvas');c.width=1024;c.height=420;const g=c.getContext('2d');g.clearRect(0,0,1024,420);
+  const base=o.size||96,words=String(text).split(/\s+/),lines=[];let cur=[],cw=0;g.textBaseline='alphabetic';
+  const wsz=w=>/^[A-Z0-9'’!?.,:;-]{2,}$/.test(w.replace(/[^A-Za-z0-9'’!?.,:;-]/g,''))&&w===w.toUpperCase()&&/[A-Z]/.test(w)?base*1.16:base;
+  const meas=w=>{g.font='900 '+wsz(w)+'px "Arial Black",Impact,Arial';return g.measureText(w+' ').width};
+  for(const w of words){const m=meas(w);if(cw+m>940&&cur.length){lines.push(cur);cur=[];cw=0}cur.push(w);cw+=m}if(cur.length)lines.push(cur);
+  const lh=base*1.18,total=lines.length*lh,y0=(420-total)/2+base*.95;
+  lines.forEach((ln,i)=>{const widths=ln.map(meas),tw=widths.reduce((a,b)=>a+b,0);let x=(1024-tw)/2;
+    ln.forEach((w,j)=>{g.font='900 '+wsz(w)+'px "Arial Black",Impact,Arial';g.lineJoin='round';g.lineWidth=base*.2;g.strokeStyle='#000';g.fillStyle=(o.hl&&o.hl.includes(w.replace(/[^A-Za-z]/g,'').toLowerCase()))?(o.hlColor||'#ffd23a'):(o.color||'#fff');
+      g.strokeText(w,x,y0+i*lh);g.fillText(w,x,y0+i*lh);x+=widths[j]})});
+  return c};
+S.caption=function(text,cam,f0,f1,o){
+  o=o||{};if(typeof cam==='string')cam=scene.getObjectByName(cam);if(!cam)return null;f0=Math.round(f0);f1=Math.round(f1);
+  const d=3,fov=cam.fov||50,vh=2*d*Math.tan(fov*D2R/2),vw=vh*(cam.aspect||resAspect());const w=vw*(o.width||.94),h=w*420/1024;
+  const t=new T3.CanvasTexture(S.captionCanvas(text,o));if(T3.sRGBEncoding)t.encoding=T3.sRGBEncoding;
+  const m=new T3.Mesh(new T3.PlaneGeometry(w,h),new T3.MeshBasicMaterial({map:t,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,opacity:0}));
+  m.name='Caption: '+String(text).slice(0,24);m.renderOrder=60;m.userData.shortsOwned=1;m.userData.caption=1;cam.add(m);m.position.set(0,-vh*(o.y!=null?o.y:.2),-d);
+  const k='material.opacity';key(m,k,Math.max(0,f0-1),0,'step');key(m,k,f0,1,'linear');key(m,k,f1-1,1,'linear');key(m,k,f1,0,'linear');
+  key(m,'scale.x',f0,.9,'bounce');key(m,'scale.y',f0,.9,'bounce');key(m,'scale.x',f0+5,1,'smooth');key(m,'scale.y',f0+5,1,'smooth');return m};
+
+/* ---------- look (lighting + grade) ---------- */
+S.looks={
+ roblox_soft:{bg:'#f1e6cf',fog:null,hemi:['#fff4e0','#d9cbb0',.62],sun:['#ffefd6',.8,[5,10,7]],film:{exposure:.86,contrast:1.04,sat:1.1,warm:.06,vig:.16,bloom:.12,grain:.012}},
+ roblox_night:{bg:'#1c2440',hemi:['#7f94d8','#242a4a',.55],sun:['#9fb4ff',.55,[-4,8,5]],film:{exposure:.85,contrast:1.1,sat:.95,warm:-.08,vig:.3,bloom:.2,grain:.02}},
+ roblox_sunset:{bg:'#ffc79a',hemi:['#ffe1c0','#c88f6a',.8],sun:['#ff9f5a',1.15,[-7,4,6]],film:{exposure:.95,contrast:1.08,sat:1.15,warm:.18,vig:.22,bloom:.2,grain:.012}},
+ indoor_bright:{bg:'#e9e4d8',hemi:['#ffffff','#d8d0be',1.0],sun:['#fff6e6',.55,[2,9,4]],film:{exposure:.95,contrast:1.02,sat:1.06,warm:.03,vig:.12,bloom:.08,grain:.01}}
+};
+S.look=function(name){
+  const L=S.looks[name]||S.looks.roblox_soft;scene.background=new T3.Color(L.bg);scene.fog=L.fog?new T3.Fog(L.fog[0],L.fog[1],L.fog[2]):null;
+  let hemi=null,sun=null;scene.children.forEach(o=>{if(o.isHemisphereLight&&!hemi)hemi=o;else if(o.isDirectionalLight&&!sun)sun=o});
+  if(!hemi){hemi=new T3.HemisphereLight();hemi.name='Soft Sky';scene.add(hemi)}if(!sun){sun=new T3.DirectionalLight();sun.name='Soft Sun';scene.add(sun)}
+  hemi.color.set(L.hemi[0]);hemi.groundColor.set(L.hemi[1]);hemi.intensity=L.hemi[2];sun.color.set(L.sun[0]);sun.intensity=L.sun[1];sun.position.set(...L.sun[2]);
+  sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);const sc=sun.shadow.camera;sc.left=-14;sc.right=14;sc.top=14;sc.bottom=-14;sc.near=1;sc.far=50;sun.shadow.bias=-.0006;sun.shadow.radius=3;
+  Object.assign(film,L.film);try{R.toneMapping=T3.NoToneMapping}catch(e){}return name};
+
+/* ---------- sets (locations) ---------- */
+const mats={};const M=(c,r)=>mats[c+(r||'')]||(mats[c+(r||'')]=new T3.MeshStandardMaterial({color:c,roughness:r==null?.85:r,metalness:0}));
+function B(g,w,h,d,c,x,y,z,r){const m=new T3.Mesh(S.roundedBox(w,h,d,Math.min(r==null?.04:r,w/2-.001,h/2-.001,d/2-.001),3),M(c));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;g.add(m);return m}
+function plane(g,w,h,c,x,y,z,ry,rx){const m=new T3.Mesh(new T3.PlaneGeometry(w,h),M(c));m.position.set(x,y,z);m.rotation.y=ry||0;m.rotation.x=rx||0;m.receiveShadow=true;g.add(m);return m}
+function tree(g,x,z,s){s=s||1;const t=new T3.Mesh(new T3.CylinderGeometry(.14,.2,1.1,7),M('#8a6a48'));t.position.set(x,.55*s,z);t.scale.setScalar(s);t.castShadow=true;g.add(t);for(let i=0;i<3;i++){const c=new T3.Mesh(new T3.ConeGeometry((1.3-i*.3)*s,1.5*s,8),M(i%2?'#5fa070':'#4f9060'));c.position.set(x,(1.5+i*.85)*s,z);c.castShadow=true;g.add(c)}}
+function house(g,x,z,col,w,ry){w=w||5;const h=new T3.Group();B(h,w,3,4,col,0,1.5,0,.1);const roof=new T3.Mesh(new T3.ConeGeometry(w*.78,1.6,4),M('#a8554a'));roof.rotation.y=Math.PI/4;roof.position.y=3.8;roof.castShadow=true;h.add(roof);B(h,.9,1.8,.1,'#7a5a3a',0,.9,2.02,.03);[-1.4,1.4].forEach(wx=>B(h,.9,1,.1,'#a9d4ee',wx,1.8,2.02,.03));h.position.set(x,0,z);h.rotation.y=ry||0;g.add(h)}
+const SETS={
+ playground(g){g.userData.ground='#e9dfc6';
+  [[-9,-4,6,26],[10,-4,6,26],[0,-17,44,10]].forEach(a=>B(g,a[2],.05,a[3],'#b2cf94',a[0],.025,a[1],.02));
+  const dome=(x,z)=>{const m=new T3.Mesh(new T3.SphereGeometry(2.3,10,6,0,Math.PI*2,0,Math.PI/2),new T3.MeshStandardMaterial({color:'#d9514a',wireframe:true}));m.position.set(x,0,z);g.add(m)};dome(-6,-7);dome(6.5,-9);
+  B(g,4.2,.35,3.2,'#a8764a',3.8,.18,-2.5);B(g,3.8,.4,2.8,'#f2e3bc',3.8,.2,-2.5);
+  [-1.6,1.6].forEach(x=>B(g,.2,3.2,.2,'#c9453f',-3+x,1.6,-10));B(g,3.6,.2,.2,'#c9453f',-3,3.2,-10);B(g,1.6,.1,.3,'#3a6ea8',-3.6,1.2,-10);
+  B(g,2.6,.2,1,'#8a6a48',-5.5,.55,2);B(g,2.6,.8,.2,'#8a6a48',-5.5,.9,1.6);
+  tree(g,-12,-9,1.5);tree(g,12,-13,1.7);tree(g,-13,-16,1.9);tree(g,13,-3,1.4);house(g,-4,-22,'#e5d2ae',7);house(g,8,-22,'#b6d9cf',6);
+  g.userData.anchors={center:[0,0,0],crowd:[0,0,-4],sandbox:[3.8,0,-2],far:[0,0,-12]}},
+ classroom(g){g.userData.ground='#cdd3dd';
+  B(g,16,.2,16,'#c3c9d6',0,-.1,-2,0);B(g,16,5,.3,'#f1ebdc',0,2.5,-9,0);B(g,.3,5,16,'#f1ebdc',-8,2.5,-2,0);B(g,.3,5,16,'#f1ebdc',8,2.5,-2,0);B(g,16,.3,16,'#f6f3ea',0,5.1,-2,0);B(g,16,5,.3,'#f1ebdc',0,2.5,7,0);
+  B(g,5.6,2.2,.1,'#f8fbff',0,2.9,-8.8,.03);B(g,5.8,.15,.15,'#9aa4b4',0,1.75,-8.75,.02);[-1,1].forEach(s=>{B(g,.12,2.2,5,'#a9d4ee',s*7.8,2.8,-2,.02);B(g,.14,.12,5.2,'#e9e4d8',s*7.78,1.7,-2,.01)});
+  for(let r=0;r<3;r++)for(let c=0;c<4;c++){const x=-4.5+c*3,z=-5+r*2.9;B(g,1.7,.14,1.1,'#f1e2a8',x,1.2,z,.05);B(g,.12,1.15,.12,'#8a8a96',x-.7,.6,z-.4,.02);B(g,.12,1.15,.12,'#8a8a96',x+.7,.6,z-.4,.02);B(g,.9,.12,.8,'#e8503a',x,.75,z+.9,.05)}
+  [[-4,4.9,-3],[0,4.9,-3],[4,4.9,-3],[-4,4.9,3],[4,4.9,3]].forEach(a=>B(g,2.2,.08,.8,'#ffffff',a[0],a[1],a[2],.02));
+  g.userData.anchors={front:[0,0,-6.8],desk1:[-4.5,0,-4.1],desk2:[-1.5,0,-4.1],center:[0,0,0],back:[0,0,4]}},
+ hallway(g){g.userData.ground='#d9dbe2';
+  B(g,9,.2,40,'#d6d8de',0,-.1,-8,0);B(g,9,.3,40,'#f1ede4',0,5.2,-8,0);[-1,1].forEach(s=>{B(g,.3,5.2,40,'#efe9d9',s*4.5,2.6,-8,0);for(let i=0;i<14;i++)B(g,.5,3.1,1.2,i%2?'#c9453f':'#d24a44',s*4.2,1.65,-26+i*2.7,.04)});
+  B(g,9,5.2,.3,'#efe9d9',0,2.6,-27,0);for(let i=0;i<8;i++)B(g,2.4,.08,.7,'#ffffff',0,5.0,-24+i*5,.02);
+  B(g,3,2,.1,'#1f3a6e',0,3,-26.8,.05);g.userData.anchors={mid:[0,0,0],far:[0,0,-14],near:[0,0,6]}},
+ street(g){g.userData.ground='#b9d0a0';
+  B(g,9,.06,60,'#6f747d',0,.03,-10,0);[-.12,.12].forEach(x=>B(g,.1,.07,60,'#e8c43a',x,.06,-10,.01));[-1,1].forEach(s=>{B(g,3.2,.14,60,'#d9d6cc',s*6.1,.07,-10,.02);house(g,s*13,-4,s>0?'#cfe3d9':'#e8dcc0',6,-s*Math.PI/2);house(g,s*13,-14,s>0?'#e8d0c6':'#c9dbe8',6,-s*Math.PI/2)});
+  tree(g,-9,2,1.3);tree(g,9,-7,1.5);B(g,.1,2.4,.1,'#888',4.4,1.2,3,.02);{const sg=new T3.Mesh(new T3.CylinderGeometry(.5,.5,.06,8),M('#d63a3a'));sg.rotation.x=Math.PI/2;sg.position.set(4.4,2.5,3);g.add(sg)}
+  B(g,2,.8,4,'#c64a4a',-1.8,.7,-6,.2);B(g,1.8,.6,2,'#a8d4ee',-1.8,1.3,-6.2,.15);g.userData.anchors={sidewalk:[6.1,0,0],road:[0,0,0],bench:[-6,0,3],far:[0,0,-14]}},
+ bedroom(g){g.userData.ground='#8f8fa3';
+  B(g,10,.2,10,'#6f7388',0,-.1,0,0);B(g,10,4.4,.3,'#d7d3e2',0,2.2,-5,0);B(g,.3,4.4,10,'#cfcbdc',-5,2.2,0,0);B(g,.3,4.4,10,'#cfcbdc',5,2.2,0,0);
+  B(g,3.4,.7,4.6,'#4a4f7a',-2.6,.55,-2.4,.12);B(g,3.4,.9,.3,'#393d60',-2.6,1.2,-4.75,.1);B(g,2.6,.25,1,'#f2f2f6',-2.6,1.05,-3.9,.1);
+  B(g,3,.12,1.3,'#8a6a48',3,1.3,-4.2,.04);B(g,.12,1.3,.12,'#6a5238',1.6,.65,-3.7,.02);B(g,.12,1.3,.12,'#6a5238',4.4,.65,-3.7,.02);B(g,1.4,.9,.1,'#20232e',3,2.05,-4.5,.04);B(g,1.3,.8,.02,'#4a8fd9',3,2.05,-4.44,.01);
+  B(g,1.5,2,.05,'#c63a5a',-3.4,3,-4.82,.02);B(g,1.4,1.9,.05,'#2a3a6e',-1.6,3,-4.82,.02);B(g,.12,2,3,'#a9d4ee',4.8,2.8,1.2,.03);
+  g.userData.anchors={bed:[-2.6,0,-1],desk:[3,0,-2.8],center:[0,0,1]}},
+ cafeteria(g){g.userData.ground='#c7ccd8';
+  B(g,22,.2,18,'#c7ccd8',0,-.1,-2,0);B(g,22,5,.3,'#efe9d9',0,2.5,-11,0);B(g,.3,5,18,'#efe9d9',-11,2.5,-2,0);B(g,.3,5,18,'#efe9d9',11,2.5,-2,0);B(g,22,.3,18,'#f6f3ea',0,5.1,-2,0);
+  for(let r=0;r<3;r++)[-5,0,5].forEach(x=>{const z=-7+r*4.5;B(g,4.2,.14,1.3,'#9a6a3f',x,1.2,z,.04);B(g,.14,1.15,1.1,'#7a5230',x-1.8,.6,z,.02);B(g,.14,1.15,1.1,'#7a5230',x+1.8,.6,z,.02);B(g,4.2,.1,.5,'#c9453f',x,.7,z+1.1,.03);B(g,4.2,.1,.5,'#c9453f',x,.7,z-1.1,.03)});
+  B(g,22,.4,.1,'#111',0,3.6,-10.8,.02);g.userData.anchors={center:[0,0,-2],table:[0,0,-5.5],near:[0,0,3]}}
+};
+S.setNames=Object.keys(SETS);
+S.buildSet=function(name,origin){
+  const f=SETS[name];if(!f)throw new Error('Unknown set "'+name+'". Sets: '+S.setNames.join(', '));
+  const g=new T3.Group();g.name='Set: '+name;g.userData.shortsOwned=1;g.userData.setName=name;f(g);if(origin)g.position.set(origin[0]||0,origin[1]||0,origin[2]||0);scene.add(g);
+  g.userData.indoor=['classroom','hallway','bedroom','cafeteria'].includes(name);return g};
+
+/* ---------- cameras ---------- */
+S.makeCamera=function(name,pos,target,fov){
+  const c=new T3.PerspectiveCamera(fov||40,resAspect(),.1,300);c.name=name;c.position.set(pos[0],pos[1],pos[2]);c.lookAt(new T3.Vector3(target[0],target[1],target[2]));c.userData.shortsOwned=1;scene.add(c);return c};
+function wp(o){return o.getWorldPosition(new T3.Vector3())}
+S.headPos=function(av){const h=P(av,'HeadC');return h?wp(h):wp(av)};
+S.shot=function(spec,f0,f1,avMap){
+  const tgtList=[].concat(spec.target||[]).map(t=>typeof t==='string'?avMap[t]:t),first=tgtList[0];
+  const pt=(t,dy)=>Array.isArray(t)?new T3.Vector3(t[0],t[1],t[2]):(()=>{const v=S.headPos(t);v.y+=dy||0;return v})();
+  const type=spec.type||'medium';let focus,pos;const az=(spec.az||0)*D2R,fwd=a=>{const ry=a&&a.rotation?a.rotation.y+(a.parent&&a.parent.rotation?a.parent.rotation.y:0):0;return new T3.Vector3(Math.sin(ry),0,Math.cos(ry))};
+  const dist={close:3.9,medium:5.3,full:6.4,wide:8.5,low:4.6,high:6.2,bubble:6.2,two:6.5,ots:2.6}[type]||4.5;const D_=(spec.dist||dist);
+  if(type==='two'&&tgtList.length>1){const a=pt(tgtList[0]),b=pt(tgtList[1]);focus=a.clone().add(b).multiplyScalar(.5);focus.y-=.35;const sep=a.distanceTo(b);const side=new T3.Vector3().subVectors(b,a).setY(0).normalize();const nrm=new T3.Vector3(-side.z,0,side.x);pos=focus.clone().add(nrm.multiplyScalar(Math.max(D_,sep*1.5+2.2))).setY(focus.y+.35)}
+  else if(type==='ots'&&tgtList.length>1){const from=tgtList[0],to=tgtList[1];const a=pt(from),b=pt(to);focus=b.clone();focus.y-=.15;const dir=new T3.Vector3().subVectors(b,a).setY(0).normalize();const side=new T3.Vector3(-dir.z,0,dir.x);pos=a.clone().sub(dir.clone().multiplyScalar(D_*.6)).add(side.multiplyScalar(.55));pos.y=a.y+.35}
+  else if(type==='wide'||(!first&&Array.isArray(spec.target))){focus=first?pt(first,-.6):new T3.Vector3(...(spec.target||[0,1.2,0]));const dir=spec.dir?new T3.Vector3(...spec.dir).normalize():fwd(first).lerp(new T3.Vector3(0,0,1),first?0:1).normalize();pos=focus.clone().add(dir.multiplyScalar(D_));pos.y=focus.y+(spec.h!=null?spec.h:1.2)}
+  else{const dy={close:-.05,medium:-.45,full:-.95,low:.5,high:-.7,bubble:1.3}[type]||0;focus=pt(first,dy);const dir=fwd(first);dir.applyAxisAngle(new T3.Vector3(0,1,0),az);pos=focus.clone().add(dir.multiplyScalar(D_));
+    pos.y=focus.y+({close:.05,medium:.25,full:.7,low:-1.6,high:3.4,bubble:-1.4}[type]||.2)+(spec.h||0)}
+  if(spec.offset){pos.x+=spec.offset[0];pos.y+=spec.offset[1];pos.z+=spec.offset[2]}
+  const fov=spec.fov||({close:32,medium:38,full:40,wide:46,low:44,high:42,bubble:44,two:40,ots:36}[type]||40);
+  const cam=S.makeCamera(spec.name||('Shot f'+f0+' '+type),pos.toArray(),focus.toArray(),fov);
+  const push=spec.push==null?(type==='wide'?.08:.1):spec.push,dir2=new T3.Vector3().subVectors(focus,pos);const p1=pos.clone().add(dir2.clone().multiplyScalar(push));
+  ['x','y','z'].forEach(a=>{key(cam,'position.'+a,f0,pos[a],'linear');key(cam,'position.'+a,f1,p1[a],'smooth')});
+  if(spec.shake){const R=rnd(f0*7+3),a=spec.shake*.05;for(let f=f0;f<f1;f+=2){key(cam,'position.x',f,p1.x*((f-f0)/(f1-f0))+pos.x*(1-(f-f0)/(f1-f0))+(R()-.5)*a,'linear');key(cam,'position.y',f,pos.y+(R()-.5)*a,'linear')}}
+  if(spec.roll){cam.rotation.z=spec.roll*D2R;key(cam,'rotation.z',f0,cam.rotation.z,'linear')}
+  cuts=cuts.filter(c=>c.f!==f0);cuts.push({f:f0,c:cam});cuts.sort((a,b)=>a.f-b.f);return cam};
+
+/* ---------- timeline helpers ---------- */
+S.setResolution=function(v){const r=$('#res');if(![...r.options].some(o=>o.value===v))r.append(new Option(v,v));r.value=v;try{layout()}catch(e){}};
+S.clear=function(all){const rm=[];scene.traverse(o=>{if(o.userData&&(o.userData.shortsOwned||(all&&o.userData.avatar))&&(!o.parent||o.parent===scene||o.parent.isCamera))rm.push(o)});
+  rm.forEach(o=>{const ids=new Set();o.traverse(x=>ids.add(x.uuid));Object.keys(T).forEach(k=>ids.has(T[k].o.uuid)&&delete T[k]);cuts=cuts.filter(c=>!ids.has(c.c.uuid));o.parent&&o.parent.remove(o)});rebuild();ol();return rm.length};
+S.spawn=function(r,pos){const av=S.avatar(r);av.userData.shortsOwned=1;if(pos){av.position.set(pos[0]||0,pos[1]||0,pos[2]||0);if(pos[3]!=null)av.rotation.y=pos[3]}scene.add(av);reg(av);return av};
+})();
+
+/* ---- part 4: director (one call = whole video), crowd, libraries, Poly Haven ---- */
+(function(){
+const S=window.Shorts,T3=THREE,{rnd,hashStr}=S.util,P=S.part;
+const D2R=Math.PI/180;
+const PIVOTS=['ArmL','ArmR','LegL','LegR','Torso','Head','Hips'];
+function mergeRange(list,a,b){const l=list[list.length-1];if(l&&l[1]>=a)l[1]=Math.max(l[1],b);else list.push([a,b])}
+
+/* ---------- crowd ---------- */
+const CROWD_HAIR=['spiky','messy','bun','long','side_part','curly','bob','twintail','spiky_tall'],CROWD_COL=['#2a1c14','#6b3a22','#e8e0d0','#111111','#c94a4a','#f0c060','#4a8f6a','#7a4fb3','#2b3a6e'];
+S.crowdRecipes=function(n,seed){const R=rnd(seed||11),sk=Object.keys(S.skins).slice(0,5),of=S.outfitNames();const out=[];
+  for(let i=0;i<n;i++)out.push({name:'Crowd'+(i+1),skin:sk[Math.floor(R()*sk.length)],hair:{style:CROWD_HAIR[Math.floor(R()*CROWD_HAIR.length)],color:CROWD_COL[Math.floor(R()*CROWD_COL.length)]},outfit:of[Math.floor(R()*of.length)],expr:['smile','neutral','happy','smug','worried'][Math.floor(R()*5)]});return out};
+
+/* ---------- THE DIRECTOR ---------- */
+S.direct=function(sb){
+  sb=Object.assign({fps:24,resolution:'720x1280',look:'roblox_soft',reset:true,fadeIn:true,fadeOut:true},sb||{});
+  const warn=[],fps=sb.fps;
+  if(sb.reset!==false){S.clear(true);cuts=[];Object.keys(T).forEach(k=>{if(T[k].o===film)delete T[k]})}
+  $('#fps').value=fps;S.setResolution(sb.resolution);S.look(sb.look);
+  const avMap={},avSet={},vis={},setVis={},setObjs={},lastPlace={};
+  const cast=sb.cast||[];
+  cast.forEach(c=>{const id=c.id||c.name;let r=Object.assign({},c);if(c.use){const rec=S.libCache&&S.libCache.avatars[String(c.use).toLowerCase()];if(rec)r=Object.assign({},JSON.parse(JSON.stringify(rec.recipe)),r);else warn.push('library character not found: '+c.use)}delete r.use;r.name=id;delete r.id;
+    if(typeof r.hair==='string')r.hair={style:r.hair,color:r.hairColor||'#2a1c14',tip:r.hairTip};if(r.hair&&c.hairColor)r.hair.color=c.hairColor;if(r.hair&&c.hairTip)r.hair.tip=c.hairTip;
+    if(c.dress&&typeof c.dress==='object'){const base=typeof r.outfit==='string'?S.outfits[r.outfit]:r.outfit;r.outfit=Object.assign({},base||S.outfits.plain_tee,c.dress)}
+    const av=S.spawn(r,[0,-100,0]);avMap[id]=av;vis[id]=[]});
+  // crowd
+  const crowds=(sb.crowd?[].concat(sb.crowd):[]);
+  crowds.forEach((cr,ci)=>{const rec=S.crowdRecipes(cr.n||8,(cr.seed||5)+ci),a=cr.area||[-6,6,-9,-3],R=rnd(99+ci);
+    rec.forEach((r,i)=>{r.name=(cr.prefix||'Crowd')+(ci?ci+'_':'')+(i+1);const x=a[0]+R()*(a[1]-a[0]),z=a[2]+R()*(a[3]-a[2]);const av=S.spawn(r,[x,0,z,(R()-.5)*1.1]);av.userData.crowd=1;avMap[r.name]=av;vis[r.name]=[];avSet[r.name]=cr.set;
+      if(cr.bubbles){av.userData.crowdBubble=1;}});
+    cr._ids=rec.map(r=>r.name)});
+  let f=0;const shots=sb.shots||[],summary=[];let curSet=null;
+  const ensureSet=n=>{if(!setObjs[n]){setObjs[n]=S.buildSet(n);setObjs[n].userData.showRanges=[];setVis[n]=setObjs[n].userData.showRanges}return setObjs[n]};
+  shots.forEach((sh,idx)=>{
+    const frames=Math.max(2,Math.round((sh.dur||1.5)*fps)),f0=f,f1=f+frames;if(sh.set)curSet=sh.set;if(!curSet){curSet=sb.set||'playground'}
+    ensureSet(curSet);mergeRange(setVis[curSet],f0,f1);
+    const org=[0,0,0];
+    // placements
+    Object.entries(sh.place||{}).forEach(([id,p])=>{const av=avMap[id];if(!av){warn.push('shot '+idx+': unknown avatar '+id);return}
+      const x=p[0],z=p[1],ry=(p[2]||0)*D2R;if(avSet[id]!==undefined||lastPlace[id]){S.hold(av,f0-1,/^(position|rotation)/)}
+      av.position.set(x,0,z);av.rotation.y=ry;key(av,'position.x',f0,x,'linear');key(av,'position.y',f0,0,'linear');key(av,'position.z',f0,z,'linear');key(av,'rotation.y',f0,ry,'smooth');avSet[id]=curSet;lastPlace[id]=1});
+    Object.keys(avMap).forEach(id=>{if(avSet[id]===curSet)mergeRange(vis[id]||(vis[id]=[]),f0,f1)});
+    const present=Object.keys(avMap).filter(id=>avSet[id]===curSet&&!avMap[id].userData.crowd);
+    // freeze previous poses so nothing drifts across the cut
+    present.forEach(id=>{const av=avMap[id];PIVOTS.forEach(n=>{const p=P(av,n);if(p)S.hold(p,f0-1)})});
+    // expressions
+    Object.entries(sh.expr||{}).forEach(([id,e])=>{const av=avMap[id];if(!av){warn.push('unknown avatar '+id);return}
+      if(Array.isArray(e)&&Array.isArray(e[0]))e.forEach(([n,t])=>S.expr(av,n,f0+Math.round((t||0)*fps)));else S.expr(av,e,f0)});
+    // poses & actions
+    Object.entries(sh.pose||{}).forEach(([id,p])=>{const av=avMap[id];if(av)S.setPose(av,p,f0,'smooth')});
+    const acted={};
+    Object.entries(sh.act||{}).forEach(([id,a])=>{const av=avMap[id];if(!av)return;acted[id]=1;const nm=typeof a==='string'?a:a.name,o=typeof a==='object'?a:{};S.act(av,nm,f0,f1,o)});
+    Object.entries(sh.move||{}).forEach(([id,p])=>{const av=avMap[id];if(!av)return;acted[id]=1;S.moveTo(av,p[0],p[1],f0,f1,{run:sh.run,faceEnd:p[2]!=null?p[2]*D2R:undefined});av.userData._dest=[p[0],p[1]]});
+    present.forEach(id=>{if(!acted[id])S.act(avMap[id],'breathe',f0,f1)});
+    // bubbles
+    Object.entries(sh.bubble||{}).forEach(([id,ic])=>{const av=avMap[id];if(!av)return;S.bubble(av,ic,f0+(sh.bubbleDelay?Math.round(sh.bubbleDelay*fps):0),{style:sh.bubbleStyle})});
+    crowds.forEach(cr=>{if(cr.bubbles&&cr.set===curSet&&!cr._done){cr._ids.forEach((id,i)=>{const ic=Array.isArray(cr.bubbles)?cr.bubbles[i%cr.bubbles.length]:(cr.icon||('avatar:'+(sb.crowdIcon||cast[0]&&cast[0].id||'x')));S.bubble(avMap[id],ic,f0+(i%4)*2,{size:1.15})});cr._done=1}});
+    // camera
+    const cs=Object.assign({},sh.cam||{});if(typeof sh.cam==='string')cs.type=sh.cam;
+    const g=setObjs[curSet],anch=(g&&g.userData.anchors)||{};
+    let tg=cs.target!=null?[].concat(cs.target):null;
+    if(!tg){const pl=Object.keys(sh.place||{});tg=(cs.type==='wide'?present.filter(i=>!/^Crowd/.test(i)).slice(0,3):(pl.length?[pl[0]]:present.slice(0,1)))}
+    tg=tg.map(t=>typeof t==='string'?(avMap[t]||(anch[t]?anch[t].map((v,i)=>i==1?1.2:v):null)):t).filter(Boolean);
+    if(!tg.length)tg=[[0,1.4,0]];
+    if(cs.type==='wide'&&tg.length>1&&tg.every(t=>t&&t.isObject3D)){const c=new T3.Vector3();tg.forEach(t=>c.add(S.headPos(t)));c.multiplyScalar(1/tg.length);tg=[c.toArray()]}
+    cs.target=tg;const cam=S.shot(cs,f0,f1,{});
+    if(sh.caption)S.caption(sh.caption,cam,f0,f1,Object.assign({hl:sb.captionHighlight},sh.captionOpts||{},sb.captionOpts||{}));
+    summary.push({shot:idx,frames:[f0,f1],set:curSet,camera:cam.name,caption:sh.caption||null});
+    f=f1});
+  // global idle breathing + visibility ranges
+  Object.keys(avMap).forEach(id=>{const av=avMap[id];av.userData.showRanges=(vis[id]||[]).map(r=>[r[0],r[1]+ (r[1]>=f?1:0)]);if(!av.userData.showRanges.length)av.visible=false});
+  Object.keys(setObjs).forEach(n=>{setObjs[n].userData.showRanges=setVis[n].map(r=>[r[0],r[1]+(r[1]>=f?1:0)])});
+  crowds.forEach(cr=>cr._ids.forEach(id=>{S.act(avMap[id],'breathe',0,f)}));
+  if(sb.fadeIn){key(film,'fade',0,1,'smooth');key(film,'fade',6,0,'smooth')}
+  if(sb.fadeOut){key(film,'fade',f-8,0,'smooth');key(film,'fade',f,1,'smooth')}
+  const e=$('#end');e.value=f;e.dispatchEvent(new Event('change'));
+  rebuild();ol();go(0);
+  return {frames:f,seconds:+(f/fps).toFixed(2),fps,resolution:sb.resolution,cast:Object.keys(avMap),shots:summary,warnings:warn}};
+
+/* ---------- IndexedDB libraries (assets / avatars / expressions) ---------- */
+const DB='blendr-shorts-lib';let _db=null;
+function idb(){return _db||(_db=new Promise((res,rej)=>{const r=indexedDB.open(DB,2);r.onupgradeneeded=()=>{const d=r.result;['assets','expressions','avatars','hair','outfits'].forEach(s=>{if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'})})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))}
+function tx(store,mode,fn){return idb().then(d=>new Promise((res,rej)=>{const t=d.transaction(store,mode),s=t.objectStore(store);const q=fn(s);t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}))}
+const L=S.lib={
+  all:store=>tx(store,'readonly',s=>s.getAll()),
+  put:(store,rec)=>tx(store,'readwrite',s=>s.put(rec)),
+  del:(store,id)=>tx(store,'readwrite',s=>s.delete(id)),
+  async find(store,key){const all=await L.all(store);key=String(key).toLowerCase();return all.find(a=>a.id===key||a.name.toLowerCase()===key)||all.find(a=>a.name.toLowerCase().includes(key))}
+};
+const uid=()=>'a'+Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4);
+let thumbR=null;
+S.thumb=function(obj,size){
+  size=size||144;try{if(!thumbR){thumbR=new T3.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});}
+    thumbR.setSize(size,size);const sc=new T3.Scene();sc.add(new T3.HemisphereLight('#ffffff','#bbbbbb',1.1));const dl=new T3.DirectionalLight('#ffffff',.9);dl.position.set(3,6,5);sc.add(dl);
+    const c=(T3.SkeletonUtils||window.SkeletonUtils)?(window.THREE.SkeletonUtils||THREE.SkeletonUtils).clone(obj):obj.clone(true);c.position.set(0,0,0);c.rotation.set(0,0,0);c.visible=true;c.traverse(o=>{o.visible=o.userData&&o.userData.gen?false:o.visible});c.updateMatrixWorld(true);sc.add(c);
+    const bb=new T3.Box3().setFromObject(c),ctr=bb.getCenter(new T3.Vector3()),sz=bb.getSize(new T3.Vector3()),m=Math.max(sz.x,sz.y,sz.z,.01);
+    const cam=new T3.PerspectiveCamera(32,1,.01,1000),d=m*1.9;cam.position.set(ctr.x+d*.55,ctr.y+d*.25,ctr.z+d*.85);cam.lookAt(ctr);thumbR.render(sc,cam);return thumbR.domElement.toDataURL('image/png')}catch(e){console.warn('thumb',e);return ''}};
+function clean(o){const c=o.clone?o:o;return c}
+L.saveObject=async function(obj,name,tags){
+  if(!obj)throw new Error('Nothing selected');
+  const isAv=!!(obj.userData&&obj.userData.avatar);
+  const rec={id:uid(),name:name||obj.name||'Asset',tags:tags||[],type:isAv?'avatar':'object',created:Date.now(),thumb:S.thumb(obj)};
+  if(isAv){rec.recipe=JSON.parse(JSON.stringify(obj.userData.avatar));await L.put('avatars',rec)}
+  else{const hold=[];obj.traverse(o=>{if(o.userData&&o.userData.gen){hold.push(o)}});rec.json=obj.toJSON();await L.put('assets',rec)}
+  return rec};
+L.placeAsset=async function(key,o){
+  o=o||{};let rec=await L.find('assets',key),isAv=false;if(!rec){rec=await L.find('avatars',key);isAv=!!rec}if(!rec)throw new Error('No asset named "'+key+'"');
+  let obj;if(isAv){const r=Object.assign({},rec.recipe);if(o.name)r.name=o.name;obj=S.spawn(r,o.position?o.position:[0,0,0])}
+  else{obj=await new Promise((res,rej)=>{new T3.ObjectLoader().parse(rec.json,res)});if(o.name)obj.name=o.name;scene.add(obj);if(o.position)obj.position.fromArray(o.position)}
+  if(o.scale!=null){const s=o.scale;obj.scale.multiplyScalar(s)}if(o.rotation_y!=null)obj.rotation.y=o.rotation_y*D2R;
+  reg(obj);rebuild();ol();return obj};
+L.saveExpression=async function(name,params,skin,hair){
+  const cv=S.newFaceCanvas();S.paintFace(cv,params,skin||'#f3cfa6',hair||'#3a2a22');const rec={id:name.toLowerCase().replace(/\s+/g,'_'),name,params,thumb:cv.toDataURL('image/png')};
+  await L.put('expressions',rec);S.userExpr[rec.id]=params;S.userExpr[name]=params;return rec};
+L.loadExpressions=async function(){try{(await L.all('expressions')).forEach(r=>{S.userExpr[r.id]=r.params;S.userExpr[r.name]=r.params})}catch(e){}};
+L.exportAll=async function(){return JSON.stringify({format:'BLENDR_SHORTS_LIBRARY',version:1,assets:await L.all('assets'),avatars:await L.all('avatars'),expressions:await L.all('expressions'),hair:await L.all('hair'),outfits:await L.all('outfits')})};
+L.importAll=async function(json){const d=typeof json==='string'?JSON.parse(json):json;if(d.format!=='BLENDR_SHORTS_LIBRARY')throw new Error('Not a Blendr Shorts library file');let n=0;
+  for(const s of ['assets','avatars','expressions','hair','outfits'])for(const r of (d[s]||[])){await L.put(s,r);n++}await L.boot();return n};
+
+/* ---------- Poly Haven (CC0 models + HDRIs) ---------- */
+const PH={base:'https://api.polyhaven.com',cache:{}};S.polyhaven=PH;
+PH.list=async function(type){type=type||'models';if(PH.cache[type])return PH.cache[type];const r=await fetch(PH.base+'/assets?t='+type);if(!r.ok)throw new Error('Poly Haven list failed ('+r.status+')');return PH.cache[type]=await r.json()};
+PH.search=async function(q,type,limit){const all=await PH.list(type);q=(q||'').toLowerCase().trim();const out=[];
+  for(const [id,a] of Object.entries(all)){const hay=(id+' '+(a.name||'')+' '+(a.categories||[]).join(' ')+' '+(a.tags||[]).join(' ')).toLowerCase();if(!q||q.split(/\s+/).every(w=>hay.includes(w)))out.push({id,name:a.name||id,categories:a.categories||[],thumb:'https://cdn.polyhaven.com/asset_img/thumbs/'+id+'.png?width=128&height=128'});if(out.length>=(limit||24))break}
+  return out};
+PH.importModel=async function(id,o){
+  o=o||{};const res=o.resolution||'1k';const fr=await fetch(PH.base+'/files/'+id);if(!fr.ok)throw new Error('Poly Haven files lookup failed for "'+id+'" ('+fr.status+')');const files=await fr.json();
+  const g=files.gltf&&(files.gltf[res]||files.gltf['1k']||files.gltf['2k']);if(!g||!g.gltf)throw new Error('No glTF for '+id+' at '+res);
+  const gl=await (await fetch(g.gltf.url)).json();const inc=g.gltf.include||{};
+  (gl.buffers||[]).forEach(b=>{if(inc[b.uri])b.uri=inc[b.uri].url});(gl.images||[]).forEach(im=>{if(inc[im.uri])im.uri=inc[im.uri].url});
+  const loader=new T3.GLTFLoader();const gltf=await new Promise((res_,rej)=>loader.parse(JSON.stringify(gl),'',res_,rej));
+  const root=gltf.scene;root.name=o.name||id;root.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true}});
+  const bb=new T3.Box3().setFromObject(root),sz=bb.getSize(new T3.Vector3());
+  if(o.size){const m=Math.max(sz.x,sz.y,sz.z)||1;root.scale.multiplyScalar(o.size/m)}else if(o.scale!=null)root.scale.multiplyScalar(o.scale);
+  root.updateMatrixWorld(true);const b2=new T3.Box3().setFromObject(root);root.position.y-=b2.min.y;const c=b2.getCenter(new T3.Vector3());root.position.x-=c.x;root.position.z-=c.z;
+  if(o.position){root.position.x+=o.position[0];root.position.y+=o.position[1]||0;root.position.z+=o.position[2]||0}
+  if(o.rotation_y!=null)root.rotation.y=o.rotation_y*D2R;
+  const grp=new T3.Group();grp.name=root.name;grp.add(root);grp.userData.polyhaven=id;scene.add(grp);reg(grp);rebuild();ol();
+  const cr=document.getElementById('assetCredits');if(cr&&!cr.innerHTML.includes('polyhaven.com/a/'+id))cr.innerHTML+='<div>Poly Haven (CC0): <a target="_blank" rel="noopener" href="https://polyhaven.com/a/'+id+'">'+id+'</a></div>';
+  return grp};
+PH.setHdri=async function(id,res){
+  res=res||'1k';const files=await (await fetch(PH.base+'/files/'+id)).json();const h=files.hdri&&(files.hdri[res]||files.hdri['1k']);if(!h||!h.hdr)throw new Error('No HDRI file for '+id);
+  const url=h.hdr.url;await new Promise((ok,bad)=>new T3.RGBELoader().setDataType(T3.HalfFloatType).load(url,t=>{t.mapping=T3.EquirectangularReflectionMapping;const pm=new T3.PMREMGenerator(R);scene.environment=pm.fromEquirectangular(t).texture;scene.background=t;ok()},undefined,bad));
+  return id};
+})();
+
+/* ---- part 4b: persistent custom assets. Everything the AI (or user) creates is saved to IndexedDB
+   and re-registered automatically every time the editor starts. ---- */
+(function(){
+const S=window.Shorts,L=S.lib,T3=THREE,P=S.part;
+const D2R=Math.PI/180,lc=n=>String(n).toLowerCase();
+S.libCache={avatars:{},assets:{},wearables:{},hair:{},outfits:{}};
+const BUILTIN_HAIR=S.hairStyles.slice(),BUILTIN_OUTFIT=Object.keys(S.outfits);
+S.isBuiltin=(kind,name)=>kind==='hair'?BUILTIN_HAIR.includes(name):kind==='outfits'?BUILTIN_OUTFIT.includes(name):false;
+const KNOWN_EXTRAS=['collar','tie_red','tie_blue','bow_red','bow_white','belt_white','belt_blue','stripe_white','coat_flaps','hood','scarf','cape','backpack','glasses','headband','cap','strawhat','mask'];
+const ATTACH={head:'HeadC',hair:'HairSlot',face:'HeadC',torso:'Torso',back:'Torso',armL:'ArmL',armR:'ArmR',legL:'LegL',legR:'LegR',hips:'Hips',root:null};
+
+function register(kind,rec){
+  if(kind==='hair'){S.hairSpecs[rec.name]=rec.spec;if(!S.hairStyles.includes(rec.name))S.hairStyles.push(rec.name);S.libCache.hair[lc(rec.name)]=rec}
+  else if(kind==='outfits'){S.outfits[rec.name]=rec.spec;S.libCache.outfits[lc(rec.name)]=rec}
+  else if(kind==='expressions'){S.userExpr[rec.id]=rec.params;S.userExpr[rec.name]=rec.params}
+  else if(kind==='avatars')S.libCache.avatars[lc(rec.name)]=rec;
+  else if(kind==='assets'){S.libCache.assets[lc(rec.name)]=rec;if(rec.type==='wearable')S.libCache.wearables[lc(rec.name)]=rec}}
+function unregister(kind,rec){
+  if(kind==='hair'){delete S.hairSpecs[rec.name];const i=S.hairStyles.indexOf(rec.name);if(i>=0&&!S.isBuiltin('hair',rec.name))S.hairStyles.splice(i,1);delete S.libCache.hair[lc(rec.name)]}
+  else if(kind==='outfits'){if(!S.isBuiltin('outfits',rec.name))delete S.outfits[rec.name];delete S.libCache.outfits[lc(rec.name)]}
+  else if(kind==='expressions'){delete S.userExpr[rec.id];delete S.userExpr[rec.name]}
+  else if(kind==='avatars')delete S.libCache.avatars[lc(rec.name)];
+  else if(kind==='assets'){delete S.libCache.assets[lc(rec.name)];delete S.libCache.wearables[lc(rec.name)]}}
+
+/* ---------- boot: runs on every editor start ---------- */
+L.boot=async function(){
+  const counts={};
+  for(const k of ['hair','outfits','expressions','avatars','assets']){let all=[];try{all=await L.all(k)}catch(e){console.warn('library load',k,e)}counts[k]=all.length;all.forEach(r=>register(k,r))}
+  try{if(navigator.storage&&navigator.storage.persist){L.persisted=await navigator.storage.persist()}}catch(e){}
+  L.counts=counts;if(S.refreshPickers)S.refreshPickers();if(S.refreshExpressionGrid)S.refreshExpressionGrid();if(S.refreshAssetGrid)S.refreshAssetGrid();
+  return counts};
+L.ready=L.boot();
+
+/* ---------- generic save/delete that keep the cache in sync ---------- */
+const _del=L.del;L.del=async function(store,id){const all=await L.all(store),rec=all.find(r=>r.id===id);await _del(store,id);if(rec)unregister(store,rec);if(S.refreshPickers)S.refreshPickers()};
+const _saveObject=L.saveObject;L.saveObject=async function(obj,name,tags){const rec=await _saveObject(obj,name,tags);register(rec.type==='avatar'?'avatars':'assets',rec);return rec};
+const _saveExpr=L.saveExpression;L.saveExpression=async function(name,params,skin,hair){const rec=await _saveExpr(name,params,skin,hair);register('expressions',rec);return rec};
+
+/* ---------- custom hair styles (AI-authored, data-driven) ---------- */
+function validNum(a){return Array.isArray(a)&&a.every(v=>typeof v==='number'&&isFinite(v))}
+L.validateHairSpec=function(spec){
+  if(!spec||typeof spec!=='object')throw new Error('Hair spec must be an object {scalp?, parts:[...]}');
+  const parts=spec.parts||[];if(!Array.isArray(parts))throw new Error('spec.parts must be an array');
+  parts.forEach((p,i)=>{if(!['crown','fringe','sideLocks','backSheet','strand','sphere'].includes(p.type))throw new Error('parts['+i+'].type must be crown|fringe|sideLocks|backSheet|strand|sphere');
+    if(p.type==='strand'&&!(Array.isArray(p.pts)&&p.pts.length>=2&&p.pts.every(validNum)))throw new Error('parts['+i+'].pts must be [[x,y,z],...] with at least 2 points')});
+  return true};
+L.saveHair=async function(name,spec,meta){
+  L.validateHairSpec(spec);if(S.isBuiltin('hair',name))throw new Error('"'+name+'" is a built-in hair style; choose another name');
+  const old=S.hairSpecs[name];S.hairSpecs[name]=spec;let thumb='';
+  try{const tmp=S.avatar({name:'tmp',hair:{style:name,color:(meta&&meta.color)||'#6b4a2e'},outfit:'plain_tee',expr:'smile'});thumb=S.thumb(P(tmp,'Head'));}catch(e){if(old)S.hairSpecs[name]=old;else delete S.hairSpecs[name];throw new Error('Hair spec failed to build: '+e.message)}
+  const rec={id:lc(name).replace(/\s+/g,'_'),name,spec,thumb,tags:(meta&&meta.tags)||[],created:Date.now()};await L.put('hair',rec);register('hair',rec);if(S.refreshPickers)S.refreshPickers();return rec};
+
+/* ---------- custom outfits ---------- */
+L.validateOutfitSpec=function(o){
+  if(!o||typeof o!=='object')throw new Error('Outfit spec must be an object {top,bottom,shoes,extras}');
+  const bad=(o.extras||[]).filter(e=>!KNOWN_EXTRAS.includes(e));if(bad.length)throw new Error('Unknown extras: '+bad.join(', ')+'. Allowed: '+KNOWN_EXTRAS.join(', '));
+  if(o.top&&o.top.pattern&&!['solid','stripes','checker','triangles','plaid','dots','gradient','star'].includes(o.top.pattern))throw new Error('top.pattern must be solid|stripes|checker|triangles|plaid|dots|gradient|star');
+  if(o.bottom&&o.bottom.type&&!['pants','shorts','skirt'].includes(o.bottom.type))throw new Error('bottom.type must be pants|shorts|skirt');return true};
+L.saveOutfit=async function(name,spec,meta){
+  L.validateOutfitSpec(spec);if(S.isBuiltin('outfits',name))throw new Error('"'+name+'" is a built-in outfit; choose another name');
+  let thumb='';try{const tmp=S.avatar({name:'tmp',outfit:JSON.parse(JSON.stringify(spec)),expr:'smile',hair:{style:'messy',color:'#4a3a2e'}});thumb=S.thumb(tmp)}catch(e){throw new Error('Outfit failed to build: '+e.message)}
+  const rec={id:lc(name).replace(/\s+/g,'_'),name,spec,thumb,tags:(meta&&meta.tags)||[],created:Date.now()};await L.put('outfits',rec);register('outfits',rec);if(S.refreshPickers)S.refreshPickers();return rec};
+
+/* ---------- wearables: any imported/created mesh that attaches to an avatar (hair pieces, hats, clothes, glasses...) ---------- */
+L.saveWearable=async function(obj,name,o){
+  o=o||{};if(!obj)throw new Error('No object');const attach=o.attach||'head';if(!(attach in ATTACH))throw new Error('attach must be one of '+Object.keys(ATTACH).join(', '));
+  const clone=obj.clone(true);clone.position.set(0,0,0);clone.rotation.set(0,0,0);clone.scale.set(1,1,1);
+  const rec={id:uid2(),name:name||obj.name||'Wearable',type:'wearable',attach,pos:o.position||[0,0,0],rot:o.rotation_deg||[0,0,0],scale:o.scale==null?1:o.scale,tags:o.tags||[],created:Date.now(),json:clone.toJSON()};
+  try{const tmp=S.avatar({name:'tmp',expr:'smile'});S.wear(tmp,null,rec,true,rec);rec.thumb=S.thumb(tmp)}catch(e){rec.thumb=S.thumb(obj)}
+  await L.put('assets',rec);register('assets',rec);return rec};
+const uid2=()=>'w'+Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4);
+S.loadWearable=function(nameOrRec){
+  const rec=typeof nameOrRec==='object'?nameOrRec:S.libCache.wearables[lc(nameOrRec)];if(!rec)return null;
+  let o=null;new T3.ObjectLoader().parse(rec.json,x=>{o=x});if(!o)return null;o.name='Wear:'+rec.name;o.userData.wearable=rec.name;
+  o.position.fromArray(rec.pos||[0,0,0]);o.rotation.set((rec.rot||[0,0,0])[0]*D2R,(rec.rot||[0,0,0])[1]*D2R,(rec.rot||[0,0,0])[2]*D2R);o.scale.setScalar(rec.scale==null?1:rec.scale);
+  o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true}});return o};
+S.wear=function(av,name,o,noRecord,recOverride){
+  o=o||{};const rec=recOverride||S.libCache.wearables[lc(name||o.name)];if(!rec)throw new Error('No wearable named "'+(name||o.name)+'" in the library');
+  const use=Object.assign({},rec,o.attach?{attach:o.attach}:{},o.position?{pos:o.position}:{},o.rotation_deg?{rot:o.rotation_deg}:{},o.scale!=null?{scale:o.scale}:{});
+  const obj=S.loadWearable(use);if(!obj)throw new Error('Could not load wearable');
+  const old=av.getObjectByName('Wear:'+rec.name);if(old&&old.parent)old.parent.remove(old);
+  const slot=ATTACH[use.attach]===null?av:P(av,ATTACH[use.attach]||'HeadC');if(use.attach==='back'){obj.position.z+=-.35}
+  slot.add(obj);
+  if(!noRecord){const r=av.userData.avatar;r.wear=(r.wear||[]).filter(w=>(typeof w==='string'?w:w.name)!==rec.name);r.wear.push(Object.assign({name:rec.name},o.attach?{attach:o.attach}:{},o.position?{position:o.position}:{},o.rotation_deg?{rotation_deg:o.rotation_deg}:{},o.scale!=null?{scale:o.scale}:{}))}
+  return obj};
+S.unwear=function(av,name){const o=av.getObjectByName('Wear:'+name);if(o&&o.parent)o.parent.remove(o);const r=av.userData.avatar;r.wear=(r.wear||[]).filter(w=>(typeof w==='string'?w:w.name)!==name);return !!o};
+
+/* ---------- summary (also how the AI checks what survived a restart) ---------- */
+L.summary=async function(){
+  await L.ready;const A=await L.all('assets'),V=await L.all('avatars'),E=await L.all('expressions'),H=await L.all('hair'),O=await L.all('outfits');
+  return{characters:V.map(x=>x.name),hair_styles:H.map(x=>x.name),outfits:O.map(x=>x.name),expressions:E.map(x=>x.name),wearables:A.filter(x=>x.type==='wearable').map(x=>x.name+' ('+x.attach+')'),objects:A.filter(x=>x.type!=='wearable').map(x=>x.name),
+    storage_persistent:!!L.persisted,note:'Stored in this browser (IndexedDB) and reloaded automatically when the editor starts. Built-ins are not listed.'}};
+})();
+
+/* ---- part 5: UI ---- */
+(function(){
+const S=window.Shorts,$q=s=>document.querySelector(s);
+const css=document.createElement('style');css.textContent=`
+.shg{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:5px;margin:6px 0}
+.shc{background:#1d1f25;border:1px solid #333845;border-radius:6px;padding:3px;text-align:center;cursor:pointer;font-size:9px;color:#c9d1dc;overflow:hidden}
+.shc:hover{border-color:#e87d0d}.shc canvas,.shc img{width:100%;aspect-ratio:1;border-radius:4px;display:block;background:#2a2e38;object-fit:contain}
+.shc b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.shs{display:flex;gap:3px;margin-top:2px}.shs button{flex:1;font-size:9px;padding:2px}
+.shta{width:100%;height:150px;font:11px monospace;background:#14161b;color:#cfe3f7;border:1px solid #333845;border-radius:6px}
+.shr{display:flex;align-items:center;gap:6px;margin:3px 0;font-size:11px}.shr span{width:84px;color:#aeb8c6}.shr input[type=range]{flex:1}
+`;document.head.appendChild(css);
+const aside=$q('aside'),nav=$q('#workspaceTabs');
+const tab=document.createElement('button');tab.dataset.workspace='shorts';tab.textContent='Shorts';nav.insertBefore(tab,nav.firstChild);tab.addEventListener('click',()=>setWorkspace('shorts'));
+let anchor=nav;function sec(title,html,ws){const s=document.createElement('section');s.dataset.workspaces=ws||'shorts';s.hidden=true;s.innerHTML='<h4>'+title+'</h4>'+html;anchor.after(s);anchor=s;return s}
+const opt=a=>a.map(x=>'<option>'+x+'</option>').join('');
+const say=m=>{try{st(m)}catch(e){}};
+const selAv=()=>{let o=sel;while(o&&!(o.userData&&o.userData.avatar))o=o.parent;return o};
+const need=()=>{const a=selAv();if(!a)say('Select an avatar first (click it or pick it in the Outliner).');return a};
+
+/* ---------- Director ---------- */
+const EX={cast:[{id:'zack',skin:'peach',hair:{style:'zenitsu',color:'#f4d65a',tip:'#f2a830'},outfit:'haori_yellow',expr:'smile'},{id:'bully',skin:'tan',hair:{style:'spiky_tall',color:'#b53a3a'},outfit:'school_gray',expr:'smug'}],
+ crowd:{set:'playground',n:7,area:[-7,7,-10,-4],bubbles:['avatar:zack','avatar:bully','fire','heart']},
+ shots:[{dur:1.5,set:'playground',place:{zack:[0,0,0],bully:[2.2,0,.4,-60]},cam:{type:'close',target:'zack'},caption:'In this WORLD,',expr:{zack:'laugh',bully:'smug'},pose:{zack:'cheer'},bubble:{zack:'avatar:bully:angry'}},
+ {dur:1.6,cam:{type:'wide'},caption:'everyone has a PICTURE'},
+ {dur:1.8,cam:{type:'low',target:'zack'},caption:'floating over their HEAD',expr:{zack:'worried'},pose:{zack:'hug'}},
+ {dur:1.8,cam:{type:'close',target:'bully'},caption:'Zack was SURE',expr:{bully:'angry'},pose:{bully:'fist'}},
+ {dur:2,cam:{type:'bubble',target:'bully'},caption:'it was ZACK',expr:{bully:'smile'},bubble:{bully:'avatar:zack:happy'}}]};
+const dir=sec('Shorts Director · one-click video',`
+<div class="hint">Describe the whole video as a storyboard (cast, shots, captions, expressions, bubbles). One click builds the scene, cameras, cuts, captions and animation. Your AI can do the same with the <b>direct_video</b> tool.</div>
+<textarea id="shStory" class="shta" spellcheck="false"></textarea>
+<div class="f"><button id="shEx">Load example</button><button id="shBuild" class="wide">🎬 Build video</button></div>
+<div class="f"><span>Look</span><select id="shLook">${opt(Object.keys(S.looks))}</select><button id="shLookGo">Apply</button></div>
+<div class="f"><span>Set</span><select id="shSet">${opt(S.setNames)}</select><button id="shSetGo">Add</button></div>
+<div class="f"><span>Crowd</span><input id="shCrowdN" type="number" class="tiny" value="8"><button id="shCrowdGo">Add crowd</button></div>
+<div id="shOut" class="hint"></div>`);
+$q('#shStory').value=JSON.stringify(EX,null,1);
+$q('#shEx').onclick=()=>{$q('#shStory').value=JSON.stringify(EX,null,1)};
+$q('#shBuild').onclick=()=>{try{const r=S.direct(JSON.parse($q('#shStory').value));$q('#shOut').textContent='Built '+r.frames+' frames ('+r.seconds+'s), '+r.shots.length+' shots.'+(r.warnings.length?' Warnings: '+r.warnings.join('; '):'');}catch(e){$q('#shOut').textContent='Error: '+e.message}};
+$q('#shLookGo').onclick=()=>S.look($q('#shLook').value);
+$q('#shSetGo').onclick=()=>{S.buildSet($q('#shSet').value);rebuild();ol()};
+$q('#shCrowdGo').onclick=()=>{S.crowdRecipes(+$q('#shCrowdN').value||8,Date.now()%1000).forEach((r,i)=>{r.name='Crowd'+(i+1)+'_'+(Date.now()%1000);S.spawn(r,[-6+Math.random()*12,0,-8+Math.random()*5,(Math.random()-.5)])});rebuild();ol()};
+
+/* ---------- Avatar Studio ---------- */
+sec('Avatar Studio · skin, hair, outfit',`
+<div class="f"><span>Name</span><input id="avName" value="Kid"></div>
+<div class="f"><span>Skin</span><select id="avSkin">${opt(Object.keys(S.skins))}</select><input id="avSkinC" type="color" value="#f3cfa6" title="custom skin"></div>
+<div class="f"><span>Hair</span><select id="avHair">${opt(S.hairStyles)}</select><input id="avHairC" type="color" value="#2a1c14"><input id="avHairT" type="color" value="#4a3a2e" title="tip colour"></div>
+<div class="f"><span>Outfit</span><select id="avOutfit">${opt(S.outfitNames())}</select></div>
+<div class="f"><span>Body</span><select id="avProp"><option>roblox</option><option>chibi</option><option>tall</option></select><select id="avExtra"><option value="">+ accessory</option>${opt(['glasses','cap','headband','scarf','cape','backpack','mask','hood','strawhat'])}</select></div>
+<div class="f"><button id="avSpawn" class="wide">+ Spawn avatar</button><button id="avApply" class="wide">Restyle selected</button></div>
+<div class="f"><span>Pose</span><select id="avPose">${opt(S.poseNames())}</select><button id="avPoseGo">Key at playhead</button></div>
+<div class="f"><span>Action</span><select id="avAct">${opt(['walk','run','talk','wave','laugh','shake','nod','headshake','jump','breathe'])}</select><input id="avActN" type="number" class="tiny" value="48" title="frames"><button id="avActGo">Key</button></div>
+<div class="f"><span>Bubble</span><select id="avBub">${opt(['fire','water','mic','mic_off','heart','question','exclaim','sparkle','skull','money','zzz','sun','music'])}</select><button id="avBubGo">Add at playhead</button></div>`);
+const recipe=()=>{const sk=$q('#avSkin').value;const o={name:$q('#avName').value||'Kid',skin:S.skins[sk]?sk:sk,hair:{style:$q('#avHair').value,color:$q('#avHairC').value,tip:$q('#avHairT').value},outfit:$q('#avOutfit').value,proportion:$q('#avProp').value};
+  const x=$q('#avExtra').value;if(x){const b=JSON.parse(JSON.stringify(S.outfits[o.outfit]));b.extras=(b.extras||[]).concat([x]);o.outfit=b}return o};
+$q('#avSpawn').onclick=()=>{const a=S.spawn(recipe(),[0,0,0]);rebuild();ol();select(a)};
+$q('#avApply').onclick=()=>{const a=need();if(!a)return;const r=recipe();a.userData.avatar.skin=r.skin;S.setHair(a,r.hair);S.dress(a,r.outfit);rebuild();ol()};
+$q('#avPoseGo').onclick=()=>{const a=need();if(a)S.setPose(a,$q('#avPose').value,Math.round(frame))};
+$q('#avActGo').onclick=()=>{const a=need();if(a)S.act(a,$q('#avAct').value,Math.round(frame),Math.round(frame)+(+$q('#avActN').value||48))};
+$q('#avBubGo').onclick=()=>{const a=need();if(a)S.bubble(a,$q('#avBub').value,Math.round(frame))};
+
+/* ---------- Expression Library ---------- */
+const ex=sec('Expression Library',`
+<div class="hint">Click an expression to key it on the selected avatar at the playhead. Build your own below and save it for reuse.</div>
+<div id="exGrid" class="shg"></div>
+<div class="f"><span>Eyes</span><select id="exEye">${opt(['anime','dot','closed','happyArc','squint','sparkle','heart','spiral','wink'])}</select><select id="exMouth">${opt(['smile','line','o','smirk','cat','wave'])}</select></div>
+<div id="exSl"></div>
+<canvas id="exPrev" width="256" height="256" style="width:112px;height:112px;background:#f3cfa6;border-radius:10px"></canvas>
+<div class="f"><input id="exName" placeholder="Name" style="flex:1"><button id="exSave">💾 Save to library</button></div>
+<div class="f"><button id="exUse">Key on selected</button><button id="exExport">Export library</button></div>`);
+const SL=[['eyeOpen','Eye open',.05,1.1,.05],['eyeSize','Eye size',.6,1.4,.05],['eyeTilt','Eye tilt',-.3,.3,.02],['pupil','Pupil',.2,1,.05],['browY','Brow height',-1,1,.1],['browTilt','Brow angle',-1,1,.1],['curve','Smile / frown',-1,1,.05],['open','Mouth open',0,1,.05],['width','Mouth width',.5,1.5,.05],['blush','Blush',0,1,.1],['tear','Tears',0,1,.1]];
+const cur=Object.assign({},S.faceDefault,S.expressions.smile);
+$q('#exSl').innerHTML=SL.map(a=>`<div class="shr"><span>${a[1]}</span><input type="range" data-k="${a[0]}" min="${a[2]}" max="${a[3]}" step="${a[4]}" value="${cur[a[0]]}"></div>`).join('')+'<div class="shr"><span>Extras</span><label><input type="checkbox" data-c="teeth" checked>teeth</label><label><input type="checkbox" data-c="tongue">tongue</label><label><input type="checkbox" data-c="sweat">sweat</label></div>';
+function prev(){const a=selAv(),r=a&&a.userData.avatar;const skin=r?(S.skins[r.skin]||r.skin):'#f3cfa6';const cv=$q('#exPrev');cv.style.background=skin;S.paintFace(cv,cur,skin,(r&&r.hair&&r.hair.color)||'#3a2a22')}
+ex.querySelectorAll('[data-k]').forEach(i=>i.oninput=()=>{cur[i.dataset.k]=+i.value;prev()});
+ex.querySelectorAll('[data-c]').forEach(i=>i.onchange=()=>{cur[i.dataset.c]=i.checked;prev()});
+$q('#exEye').onchange=()=>{cur.eyeStyle=$q('#exEye').value;prev()};$q('#exMouth').onchange=()=>{cur.mouthStyle=$q('#exMouth').value;prev()};
+function fillGrid(){const g=$q('#exGrid');g.innerHTML='';const add=(name,params,user)=>{const d=document.createElement('div');d.className='shc';const c=document.createElement('canvas');c.width=c.height=96;const t=document.createElement('canvas');t.width=t.height=256;const g2=t.getContext('2d');g2.fillStyle='#f3cfa6';g2.fillRect(0,0,256,256);S.paintFace(t,params,'#f3cfa6','#3a2a22');
+  const full=document.createElement('canvas');full.width=full.height=256;const fg=full.getContext('2d');fg.fillStyle='#f3cfa6';fg.fillRect(0,0,256,256);fg.drawImage(t,0,0);c.getContext('2d').drawImage(full,0,0,96,96);
+  d.append(c);const b=document.createElement('b');b.textContent=(user?'★ ':'')+name;d.append(b);
+  d.onclick=()=>{const a=need();if(a)S.expr(a,user?params:name,Math.round(frame));Object.assign(cur,S.faceDefault,params);ex.querySelectorAll('[data-k]').forEach(i=>i.value=cur[i.dataset.k]);prev()};g.append(d)};
+  S.expressionNames().forEach(n=>add(n,S.expressions[n],false));Object.keys(S.userExpr).filter((k,i,a)=>!/\s/.test(k)||a.indexOf(k)===i).forEach(n=>{if(!S.expressions[n])add(n,S.userExpr[n],true)})}
+S.refreshExpressionGrid=fillGrid;
+$q('#exSave').onclick=async()=>{const n=$q('#exName').value.trim();if(!n)return say('Give the expression a name');const a=selAv(),r=a&&a.userData.avatar;await S.lib.saveExpression(n,Object.assign({},cur),r&&(S.skins[r.skin]||r.skin),r&&r.hair&&r.hair.color);fillGrid();say('Saved expression "'+n+'" to your library')};
+$q('#exUse').onclick=()=>{const a=need();if(a)S.expr(a,Object.assign({},cur),Math.round(frame))};
+function download(name,text){const b=new Blob([text],{type:'application/json'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+$q('#exExport').onclick=async()=>download('blendr-shorts-library.json',await S.lib.exportAll());
+S.lib.loadExpressions().then(()=>{fillGrid();prev()});
+
+/* ---------- Asset Library ---------- */
+const as=sec('Asset Library · reuse anything',`
+<div class="hint">Save any object (prop, model, set piece, avatar) and reuse it in any scene or later session. Stored in this browser; export a file to move or back it up.</div>
+<div class="f"><input id="asName" placeholder="Name for selected object" style="flex:1"><button id="asSave">💾 Save selected</button></div>
+<div class="f"><input id="asQ" placeholder="Search library" style="flex:1"><button id="asRef">↻</button></div>
+<div id="asGrid" class="shg"></div>
+<div class="f"><button id="asExp">Export file</button><button id="asImp">Import file</button><input id="asFile" type="file" accept=".json" hidden></div>`,'shorts assets');
+async function fillAssets(){const g=$q('#asGrid');g.innerHTML='Loading…';const q=($q('#asQ').value||'').toLowerCase();
+  const tag=(arr,kind)=>arr.map(r=>Object.assign({kind},r));
+  const all=[...tag(await S.lib.all('avatars'),'avatars'),...tag(await S.lib.all('assets'),'assets'),...tag(await S.lib.all('hair'),'hair'),...tag(await S.lib.all('outfits'),'outfits')].filter(a=>!q||(a.name+' '+(a.tags||[]).join(' ')+' '+a.kind+' '+(a.type||'')).toLowerCase().includes(q));
+  g.innerHTML=all.length?'':'<div class="hint">Nothing saved yet. Anything you or your AI saves (characters, hair, outfits, wearables, props, expressions) shows up here and is reloaded automatically next time.</div>';
+  const icon={avatars:'👤 ',hair:'💇 ',outfits:'👕 ',assets:''};
+  all.forEach(a=>{const d=document.createElement('div');d.className='shc';const lab=(a.type==='wearable'?'🎩 ':icon[a.kind])+a.name;
+    d.innerHTML=(a.thumb?'<img src="'+a.thumb+'">':'<div style="aspect-ratio:1"></div>')+'<b title="'+a.name+'">'+lab+'</b><div class="shs"><button>'+(a.kind==='hair'||a.kind==='outfits'?'Apply':'Place')+'</button><button>✕</button></div>';
+    const [bp,bd]=d.querySelectorAll('button');
+    bp.onclick=async()=>{try{
+      if(a.kind==='hair'){const av=need();if(av){S.setHair(av,{style:a.name,color:av.userData.avatar.hair.color});rebuild()}}
+      else if(a.kind==='outfits'){const av=need();if(av){S.dress(av,a.name);rebuild()}}
+      else if(a.type==='wearable'){const av=need();if(av){S.wear(av,a.name);rebuild()}}
+      else{const o=await S.lib.placeAsset(a.id);select(o)}}catch(e){say(e.message)}};
+    bd.onclick=async()=>{await S.lib.del(a.kind,a.id);fillAssets()};g.append(d)})}
+S.refreshAssetGrid=fillAssets;
+S.refreshPickers=function(){[['#avHair',S.hairStyles],['#avOutfit',S.outfitNames()]].forEach(([id,list])=>{const el=$q(id);if(!el)return;const v=el.value;el.innerHTML=opt(list);if(list.includes(v))el.value=v})};
+$q('#asSave').onclick=async()=>{try{const o=sel;if(!o)return say('Select an object first');const n=$q('#asName').value.trim()||o.name;await S.lib.saveObject(o,n);say('Saved "'+n+'" to the library');fillAssets()}catch(e){say(e.message)}};
+$q('#asRef').onclick=fillAssets;$q('#asQ').oninput=fillAssets;
+$q('#asExp').onclick=async()=>download('blendr-shorts-library.json',await S.lib.exportAll());
+$q('#asImp').onclick=()=>$q('#asFile').click();
+$q('#asFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const n=await S.lib.importAll(await f.text());say('Imported '+n+' items');fillAssets();fillGrid()}catch(er){say(er.message)}};
+S.lib.ready.then(()=>{S.refreshPickers();fillAssets();fillGrid()});
+
+/* ---------- Poly Haven ---------- */
+sec('Poly Haven · free 3D models & HDRIs (CC0)',`
+<div class="hint">Search Poly Haven and import straight into the scene — no account or token needed. Credits are added automatically.</div>
+<div class="f"><input id="phQ" placeholder="e.g. bench, tree, locker, car" style="flex:1"><select id="phT"><option value="models">models</option><option value="hdris">HDRIs</option></select><button id="phGo">Search</button></div>
+<div class="f"><span>Size (m)</span><input id="phSize" type="number" class="tiny" placeholder="auto"><span>Quality</span><select id="phRes"><option>1k</option><option>2k</option></select></div>
+<div id="phGrid" class="shg"></div><div id="phSt" class="hint"></div>`,'shorts assets');
+async function phSearch(){const st_=$q('#phSt'),g=$q('#phGrid');st_.textContent='Searching…';g.innerHTML='';try{const type=$q('#phT').value,list=await S.polyhaven.search($q('#phQ').value,type,30);st_.textContent=list.length?list.length+' results — click one to '+(type==='hdris'?'use as sky/lighting':'import'):'No results.';
+  list.forEach(a=>{const d=document.createElement('div');d.className='shc';d.innerHTML='<img src="'+a.thumb+'"><b title="'+a.name+'">'+a.name+'</b>';d.onclick=async()=>{st_.textContent='Importing '+a.id+'…';try{if(type==='hdris')await S.polyhaven.setHdri(a.id,$q('#phRes').value);else{const sz=+$q('#phSize').value||undefined;const o=await S.polyhaven.importModel(a.id,{resolution:$q('#phRes').value,size:sz});select(o)}st_.textContent='Imported '+a.id}catch(e){st_.textContent='Failed: '+e.message}};g.append(d)})}catch(e){st_.textContent='Could not reach Poly Haven: '+e.message}}
+$q('#phGo').onclick=phSearch;$q('#phQ').onkeydown=e=>{if(e.key==='Enter')phSearch()};
+
+/* keep outliner/properties visible in the new tab */
+document.querySelectorAll('aside section[data-workspaces]').forEach(s=>{const w=s.dataset.workspaces;if(/\bscene\b/.test(w)&&/\bmovie\b/.test(w)&&!/shorts/.test(w))s.dataset.workspaces=w+' shorts'});
+setWorkspace('shorts');
+})();
+
+</script>
+<script>
 window.__RELAY_CODE__="// Blendr relay: a tiny Cloudflare Worker that lets Claude (on the web) talk to your Blendr Studio tab.\n// Claude  --HTTPS-->  /s/<secret>/mcp   -->  this Worker  --WebSocket-->  your open editor tab\n// The long random <secret> in the URL is the only key, so keep the URL private.\n\nconst CORS = {\n  'access-control-allow-origin': '*',\n  'access-control-allow-methods': 'GET,POST,DELETE,OPTIONS',\n  'access-control-allow-headers': '*',\n};\n\nfunction json(body, status) {\n  return new Response(JSON.stringify(body), {\n    status: status || 200,\n    headers: Object.assign({ 'content-type': 'application/json' }, CORS),\n  });\n}\n\nexport default {\n  async fetch(request, env) {\n    const url = new URL(request.url);\n    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });\n    const m = url.pathname.match(/^\\/s\\/([A-Za-z0-9_-]{16,64})\\/(mcp|ws)$/);\n    if (!m) {\n      if (url.pathname === '/' || url.pathname === '/health') {\n        return new Response('Blendr relay is running. Open Blendr Studio, go to the MCP tab and paste this address.', { headers: Object.assign({ 'content-type': 'text/plain' }, CORS) });\n      }\n      return json({ error: 'not found' }, 404); // also answers Claude\\'s OAuth probes: no login needed\n    }\n    if (!env.RELAY) return json({ error: 'Durable Object binding RELAY is missing. See setup steps.' }, 500);\n    const stub = env.RELAY.get(env.RELAY.idFromName(m[1]));\n    return stub.fetch(request);\n  },\n};\n\nexport class Relay {\n  constructor(state) {\n    this.state = state;\n    this.pending = new Map();\n    try { state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')); } catch (e) {}\n  }\n\n  async fetch(request) {\n    const url = new URL(request.url);\n    if (url.pathname.endsWith('/ws')) {\n      if (request.headers.get('Upgrade') !== 'websocket') return json({ error: 'expected websocket' }, 426);\n      for (const old of this.state.getWebSockets()) { try { old.close(1000, 'replaced'); } catch (e) {} }\n      const pair = new WebSocketPair();\n      this.state.acceptWebSocket(pair[1]);\n      return new Response(null, { status: 101, webSocket: pair[0] });\n    }\n    return this.mcp(request);\n  }\n\n  async webSocketMessage(ws, message) {\n    let m;\n    try { m = JSON.parse(typeof message === 'string' ? message : new TextDecoder().decode(message)); } catch (e) { return; }\n    if (m.t === 'hello') { await this.state.storage.put('hello', { tools: m.tools || [], instructions: m.instructions || '', name: m.name || 'blendr-studio', at: Date.now() }); return; }\n    const p = this.pending.get(m.id);\n    if (!p) return;\n    this.pending.delete(m.id);\n    clearTimeout(p.timer);\n    if (m.t === 'res') p.resolve(m.result); else p.reject(new Error(m.error || 'editor error'));\n  }\n\n  async webSocketClose(ws) { try { ws.close(); } catch (e) {} }\n  async webSocketError(ws) { try { ws.close(); } catch (e) {} }\n\n  call(method, params) {\n    const sockets = this.state.getWebSockets();\n    if (!sockets.length) return Promise.reject(new Error('NOT_CONNECTED'));\n    const id = crypto.randomUUID();\n    return new Promise((resolve, reject) => {\n      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error('The editor did not answer in time')); }, 170000);\n      this.pending.set(id, { resolve, reject, timer });\n      try { sockets[0].send(JSON.stringify({ t: 'call', id, method, params })); } catch (e) { clearTimeout(timer); this.pending.delete(id); reject(e); }\n    });\n  }\n\n  async handle(msg, hello) {\n    const id = msg.id, method = msg.method, params = msg.params || {};\n    if (id === undefined || id === null) return null; // notification\n    const ok = (result) => ({ jsonrpc: '2.0', id, result });\n    const bad = (code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });\n    if (method === 'initialize') {\n      return ok({\n        protocolVersion: params.protocolVersion || '2025-06-18',\n        capabilities: { tools: { listChanged: false }, resources: {} },\n        serverInfo: { name: 'blendr-studio', version: '2.0.0' },\n        instructions: (hello && hello.instructions) || 'Blendr Studio: control a 3D movie editor. Open the editor tab first.',\n      });\n    }\n    if (method === 'ping') return ok({});\n    if (method === 'tools/list') return ok({ tools: (hello && hello.tools) || [] });\n    if (method === 'prompts/list') return ok({ prompts: [] });\n    if (method === 'resources/list') return ok({ resources: [{ uri: 'blendr://api', name: 'Blendr API guide', mimeType: 'text/plain' }] });\n    if (method === 'resources/templates/list') return ok({ resourceTemplates: [] });\n    try {\n      return ok(await this.call(method, params));\n    } catch (e) {\n      if (String(e.message) === 'NOT_CONNECTED') {\n        if (method === 'tools/call') return ok({ isError: true, content: [{ type: 'text', text: 'The Blendr Studio tab is not connected. Ask the user to open Blendr Studio, go to the MCP tab and press Connect, then try again.' }] });\n        return bad(-32000, 'Blendr Studio tab is not connected');\n      }\n      return method === 'tools/call' ? ok({ isError: true, content: [{ type: 'text', text: String(e.message || e) }] }) : bad(-32603, String(e.message || e));\n    }\n  }\n\n  async mcp(request) {\n    if (request.method === 'GET' || request.method === 'DELETE') return new Response(null, { status: 405, headers: CORS });\n    if (request.method !== 'POST') return new Response(null, { status: 405, headers: CORS });\n    let body;\n    try { body = await request.json(); } catch (e) { return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400); }\n    const hello = await this.state.storage.get('hello');\n    const list = Array.isArray(body) ? body : [body];\n    const out = [];\n    for (const msg of list) { const r = await this.handle(msg, hello); if (r) out.push(r); }\n    if (!out.length) return new Response(null, { status: 202, headers: CORS });\n    return json(Array.isArray(body) ? out : out[0]);\n  }\n}\n";
 /* ---- js/mcp.js ---- */
 // MCP server that lives inside the editor. Claude -> relay (Cloudflare Worker) -> WebSocket -> this tab.
@@ -2002,10 +2981,12 @@ const API_DOC=[
 'RUN_JS ESCAPE HATCH',
 'run_js executes async JS in the page with globals: scene, THREE, sel, add(type), key(obj,path,frame,value,interp), go(frame), rebuild(), select(obj), Kit, Scenes, obj(name), log(...). Use it for anything the tools do not cover (custom geometry, procedural placement, loops). Return a value to see it.',
 '',
+'FAST PATH FOR SHORTS: call shorts_help, then direct_video with a storyboard (builds characters, sets, cameras, captions, expressions, bubbles in one call). Reuse via save_to_library / place_from_library / polyhaven_import.',
+'',
 'LIMITS',
 'Keep tool calls reasonable: batch keyframes. Videos render in real time in the browser, so a 10 second clip takes about 10 seconds and the tab must stay visible. The relay message limit is about 1 MB: screenshots are JPEG.'
 ].join('\n');
-const INSTRUCTIONS='Blendr Studio is a 3D movie editor running in the user\'s browser tab. Call blendr_api_help once for the workflow, then editor_status. Verify visually with screenshot. Everything the user can do in the editor you can do with these tools or run_js.';
+const INSTRUCTIONS='TOWN STUDIO EXTENSION INSTALLED: call town_help first for the town_* tools (Roblox-style town videos with R6 avatars and expressions, fast in-browser GPU render, watch as frame sheets, present the finished video). The plain editor tools below still work for the editor own characters and props. Blendr Studio is a 3D movie editor running in the user\'s browser tab. Call blendr_api_help once for the workflow, then editor_status. Verify visually with screenshot. Everything the user can do in the editor you can do with these tools or run_js. For Roblox-style short videos call shorts_help then direct_video: it builds the whole video in one call.';
 
 tool('blendr_api_help','Read this first: workflow, animation model, rigging, limits.',{},[],async()=>txt(API_DOC),{ro:true});
 tool('editor_status','Overview: scenes, timeline, selected object, objects, animation tracks, cuts, IK, audio, film settings and render state.',{include_bones:Bl('List bones individually (default false)'),max_objects:Nm('Default 300')},[],async a=>{
@@ -2128,6 +3109,86 @@ tool('undo','Undo the last editor action.',{},[],async()=>{undo();refresh();retu
 const LOG=[];new MutationObserver(()=>{const m=$('#st').textContent;if(m&&LOG[LOG.length-1]!==m){LOG.push(m);if(LOG.length>120)LOG.shift()}}).observe($('#st'),{childList:true,characterData:true,subtree:true});
 tool('get_log','Recent editor status messages and errors.',{lines:Nm('Default 30')},[],async a=>{const e=document.getElementById('err');return txt({status:LOG.slice(-(a.lines||30)),page_errors:e?e.textContent.slice(-1500):''})},{ro:true});
 
+// ===================== SHORTS PACK TOOLS (fast path for Roblox-style short videos) =====================
+const SH=window.Shorts;
+const SHORTS_DOC=[
+'SHORTS FAST PATH - Roblox-style story shorts (vertical 9:16, ~1s cuts, big captions, thought bubbles)',
+'Build the whole video in ONE call with direct_video. Then screenshot (frames:[...]) to check, then render_start. Do not hand-build characters/cameras/captions.',
+'',
+'direct_video({storyboard}) schema:',
+'{ fps:24, resolution:"720x1280", look:"roblox_soft|roblox_night|roblox_sunset|indoor_bright", reset:true,',
+'  cast:[{id, skin, hair:{style,color,tip}, outfit, expr, proportion, dress:{...overrides}, scale}],',
+'  crowd:{set, n, area:[x0,x1,z0,z1], bubbles:["avatar:zack","fire",...]},',
+'  shots:[{ dur:seconds, set:"playground", place:{id:[x,z,rotYdeg]}, cam:{type,target,push,az,dist,h,fov,shake}, caption:"In this WORLD,",',
+'           expr:{id:"laugh"} or {id:[["sad",0],["cry",.6]]}, pose:{id:"cheer"}, act:{id:"talk"}, move:{id:[x,z]}, bubble:{id:"fire"|"avatar:other:angry"|null} }] }',
+'Coordinates: metres, one shared world; sets overlap at the origin and only the active shot\'s set is visible. rotY 0 faces +z (toward the default camera). Use ~[-6..6] x, [-8..4] z.',
+'CAPTIONS: words in ALL CAPS render larger (emphasis). Keep captions to ~3-6 words per shot; one idea per shot; shots 1.0-2.0s.',
+'cam.type: close (face), medium, full, wide (set/crowd), low (looking up at bubble), high, bubble (framing the thought bubble), two (target:[a,b]), ots (target:[from,to]). Default target = first placed avatar.',
+'STORY SHAPE (what the reference videos do): hook "In this WORLD, <odd rule>" in the first 2s -> a named kid shows the rule -> escalating beats -> sad turn -> bittersweet twist. ~60s = ~60 shots.',
+'Ids can be any name. Bubble icons: avatar:<id>[:expression], fire, water, mic, mic_off, heart, question, exclaim, sparkle, skull, money, zzz, sun, music, check, x, text:<chars>.',
+'Hair styles: '+SH.hairStyles.join(', ')+'. Outfits: '+SH.outfitNames().join(', ')+'. Skins: '+Object.keys(SH.skins).join(', ')+' or any #hex.',
+'Expressions: '+SH.expressionNames().join(', ')+' (plus saved ones from the library; or pass a params object).',
+'Poses: '+SH.poseNames().join(', ')+'. Actions: walk, run, talk, wave, laugh, shake, nod, headshake, jump, breathe.',
+'Sets: '+SH.setNames.join(', ')+'.',
+'MAKE YOUR OWN ASSETS (all persist in IndexedDB and reload automatically on every editor start; call library_list first to see what exists):',
+'  save_hair_style (data-driven spec), save_outfit, save_expression_to_library, save_wearable (any mesh -> hat/hair piece/clothes/glasses), save_character (finished avatar), import_and_save (glb/obj URL -> prop or wearable), save_to_library (any object). Use saved names directly in storyboards: hair.style, outfit, expr, cast {"use":"saved character"}, cast {"wear":["hat"]}.',
+'Reuse: place_from_library keeps props and avatars across sessions. polyhaven_search / polyhaven_import add free CC0 models.',
+'Edit after building: set_expression, pose_avatar, thought_bubble, style_avatar, add_shot, add_styled_caption all work on the built scene (use frame numbers from direct_video\'s result).'
+].join('\n');
+tool('shorts_help','Read this for the fast path to make Roblox-style short videos: storyboard schema, hair/outfit/expression/pose/set names.',{},[],async()=>txt(SHORTS_DOC),{ro:true});
+tool('direct_video','BUILD A WHOLE SHORT VIDEO IN ONE CALL from a storyboard (cast, crowd, shots with cameras, captions, expressions, poses, bubbles). See shorts_help for the schema. Returns frame ranges per shot.',{storyboard:{type:'object',description:'Storyboard JSON (see shorts_help)'}},['storyboard'],async a=>{
+  await SH.lib.ready;let sb=a.storyboard;if(typeof sb==='string')sb=JSON.parse(sb);const r=SH.direct(sb);touch();return ok(r)});
+const avOf=ref=>{const o=find(ref);let x=o;while(x&&!(x.userData&&x.userData.avatar))x=x.parent;if(!x)fail('"'+ref+'" is not an avatar');return x};
+tool('spawn_avatar','Create a styled Roblox-style avatar (smooth body, face expression, stylized hair, outfit).',{name:S('Name / id'),skin:S('Skin name or #hex'),hair_style:S(SH.hairStyles.join('|')),hair_color:S('#hex'),hair_tip:S('#hex tip colour (gradient)'),outfit:S(SH.outfitNames().join('|')),expression:S('Expression name'),proportion:S('roblox|chibi|tall'),scale:Nm('Default 1'),position:V3('x,y,z'),rotation_y_deg:Nm('')},['name'],async a=>{
+  const r={name:a.name,skin:a.skin||'peach',hair:{style:a.hair_style||'spiky',color:a.hair_color||'#2a1c14',tip:a.hair_tip},outfit:a.outfit||'plain_tee',expr:a.expression||'smile',proportion:a.proportion||'roblox',scale:a.scale||1};
+  const av=SH.spawn(r,a.position?[a.position[0],a.position[1],a.position[2],(a.rotation_y_deg||0)*D]:null);rebuild();ol();touch();return ok(info(av))});
+tool('style_avatar','Change an existing avatar\'s hair / outfit / skin without losing its animation.',{avatar:OBJ,hair_style:S(''),hair_color:S(''),hair_tip:S(''),outfit:S(''),skin:S('')},['avatar'],async a=>{
+  const av=avOf(a.avatar),r=av.userData.avatar;if(a.skin){r.skin=a.skin}if(a.hair_style||a.hair_color||a.hair_tip)SH.setHair(av,{style:a.hair_style||r.hair.style,color:a.hair_color||r.hair.color,tip:a.hair_tip||r.hair.tip});else if(a.skin)SH.paint(av,SH._cur.get(av)||r.expr);
+  if(a.outfit)SH.dress(av,a.outfit);else if(a.skin)SH.dress(av,r.outfit);rebuild();touch();return ok({avatar:av.name,recipe:r})});
+tool('set_expression','Key a face expression on an avatar at a frame. expression = a name (see shorts_help / library) OR omit and pass params {eyeStyle,eyeOpen,browTilt,curve,open,blush,tear,...}.',{avatar:OBJ,expression:S('Expression name'),params:{type:'object',description:'Custom expression parameters'},frame:Nm('Default playhead')},['avatar'],async a=>{
+  const av=avOf(a.avatar);SH.expr(av,a.params||a.expression||'smile',a.frame!=null?a.frame:frame);touch();return ok({avatar:av.name,track:av.userData.faceTrack.map(t=>t.f+':'+t.e)})});
+tool('pose_avatar','Key a pose and/or an action on an avatar. pose = a pose name; action = walk|run|talk|wave|laugh|shake|nod|headshake|jump|breathe (needs start & end).',{avatar:OBJ,pose:S(''),action:S(''),frame:Nm('Pose frame'),start:Nm('Action start'),end:Nm('Action end'),move_to:{type:'array',items:{type:'number'},description:'[x,z] walk destination between start and end'}},['avatar'],async a=>{
+  const av=avOf(a.avatar);if(a.pose)SH.setPose(av,a.pose,a.frame!=null?a.frame:frame);const s=a.start!=null?a.start:frame,e=a.end!=null?a.end:s+48;if(a.move_to)SH.moveTo(av,a.move_to[0],a.move_to[1],s,e);else if(a.action)SH.act(av,a.action,s,e);touch();return ok({avatar:av.name})});
+tool('thought_bubble','Show/hide a thought bubble or floating icon over an avatar at a frame. icon: avatar:<id>[:expr], fire, water, mic, heart, question, exclaim, sparkle, skull, money, zzz, sun, music, text:<x>; icon null hides.',{avatar:OBJ,icon:S('Icon (omit to hide)'),frame:Nm(''),size:Nm('Default 1.35')},['avatar'],async a=>{
+  const av=avOf(a.avatar);SH.bubble(av,a.icon||null,a.frame!=null?a.frame:frame,{size:a.size});touch();return ok({avatar:av.name,track:(av.userData.bubbleTrack||[]).length})});
+tool('build_set','Add a location: '+SH.setNames.join(', ')+'. Sets overlap at the origin; use showRanges via direct_video or hide/show manually.',{name:S('Set name')},['name'],async a=>{const g=SH.buildSet(a.name);rebuild();ol();touch();return ok({set:g.name,anchors:g.userData.anchors})});
+tool('apply_look','Lighting + colour look: '+Object.keys(SH.looks).join(', ')+'.',{name:S('Look')},['name'],async a=>{SH.look(a.name);touch();return ok({look:a.name})});
+tool('add_shot','Add one camera shot with a push-in and cut to it. type close|medium|full|wide|low|high|bubble|two|ots; target = avatar name(s).',{type:S(''),target:{type:'array',items:{type:'string'},description:'Avatar names'},start:Nm(''),end:Nm(''),push:Nm('Dolly-in fraction (0.1)'),az:Nm('Azimuth degrees'),dist:Nm(''),shake:Nm('0-3'),caption:S('Caption for this shot')},['start','end'],async a=>{
+  const m={};SH.avatars().forEach(v=>m[v.name]=v);const cam=SH.shot({type:a.type||'medium',target:a.target||[],push:a.push,az:a.az,dist:a.dist,shake:a.shake},a.start,a.end,m);if(a.caption)SH.caption(a.caption,cam,a.start,a.end);rebuild();ol();go(frame);touch();return ok({camera:cam.name})});
+tool('add_styled_caption','Reference-style caption (white heavy text, black outline, ALL-CAPS words larger) for a camera between two frames.',{text:S(''),camera:OBJ,start:Nm(''),end:Nm(''),y:Nm('Fraction below centre (0.2)'),size:Nm('Font px (96)'),highlight:{type:'array',items:{type:'string'},description:'Lowercase words to tint yellow'}},['text','camera','start','end'],async a=>{
+  const m=SH.caption(a.text,find(a.camera),a.start,a.end,{y:a.y,size:a.size,hl:a.highlight});rebuild();ol();touch();return ok({name:m.name})});
+tool('save_to_library','Save an object/avatar (by name) into the persistent asset library so it can be reused in any scene or future session.',{object:OBJ,name:S('Library name'),tags:{type:'array',items:{type:'string'}}},['object'],async a=>{
+  const o=find(a.object);const r=await SH.lib.saveObject(o,a.name||o.name,a.tags||[]);return ok({id:r.id,name:r.name,type:r.type})});
+tool('save_expression_to_library','Save a custom face expression (params) into the persistent expression library.',{name:S(''),params:{type:'object',description:'Expression parameters'}},['name','params'],async a=>{
+  const r=await SH.lib.saveExpression(a.name,a.params);if(SH.refreshExpressionGrid)SH.refreshExpressionGrid();return ok({saved:r.name})});
+tool('library_list','Everything saved in the persistent library (survives editor restarts): characters, custom hair styles, outfits, wearables, props, expressions. Call this at the start of a session to see what you can reuse.',{},[],async()=>{
+  const r=await SH.lib.summary();r.builtin={hair_styles:SH.hairStyles.filter(h=>SH.isBuiltin('hair',h)),outfits:SH.outfitNames().filter(o=>SH.isBuiltin('outfits',o)),expressions:SH.expressionNames()};return ok(r)},{ro:true});
+tool('library_status','Quick check after an editor restart: counts of saved items loaded from IndexedDB.',{},[],async()=>{await SH.lib.ready;return ok({loaded:SH.lib.counts,persistent_storage:!!SH.lib.persisted})},{ro:true});
+tool('save_hair_style','Create and permanently save a NEW hair style from a data spec. spec = {scalp?:{theta,rx,ry,rz,cy,frontZ,hairline}|false, parts:[{type:"crown",n,len,out,y,r,w,curl,jit}, {type:"fringe",n,len,span,sweep,w}, {type:"sideLocks",len,w,front}, {type:"backSheet",len,n}, {type:"strand",pts:[[x,y,z],...],w,th,hint:[x,y,z],mirror:true}, {type:"sphere",r,pos:[x,y,z],scale:[x,y,z]}]} (head-local metres, head centre = origin, +z = face). Each part may set its own color/tip. Then use the name as hair.style in any avatar/storyboard. Persists across restarts.',{name:S('Unique style name'),spec:{type:'object',description:'Hair spec (see description)'},tags:{type:'array',items:{type:'string'}}},['name','spec'],async a=>{
+  const r=await SH.lib.saveHair(a.name,a.spec,{tags:a.tags});if(SH.refreshPickers)SH.refreshPickers();return ok({saved:r.name,kind:'hair_style',usage:'hair:{style:"'+r.name+'",color:"#hex"}'})});
+tool('save_outfit','Create and permanently save a NEW outfit. spec = {top:{color,color2,pattern:solid|stripes|checker|triangles|plaid|dots|gradient|star,sleeve:0-1}, bottom:{color,color2,pattern,type:pants|shorts|skirt}, shoes:"#hex", extras:[collar,tie_red,tie_blue,bow_red,bow_white,belt_white,belt_blue,stripe_white,coat_flaps,hood,scarf,cape,backpack,glasses,headband,cap,strawhat,mask]}. Use the name as outfit in any avatar/storyboard. Persists across restarts.',{name:S('Unique outfit name'),spec:{type:'object',description:'Outfit spec'},tags:{type:'array',items:{type:'string'}}},['name','spec'],async a=>{
+  const r=await SH.lib.saveOutfit(a.name,a.spec,{tags:a.tags});if(SH.refreshPickers)SH.refreshPickers();return ok({saved:r.name,kind:'outfit',usage:'outfit:"'+r.name+'"'})});
+tool('save_wearable','Save any object (created with add_object/run_js or imported) as a reusable WEARABLE that attaches to avatars: hair pieces, hats, glasses, clothing, wings, props held on a hand. attach = head|hair|face|torso|back|armL|armR|legL|legR|hips|root. Position/rotation/scale are the offset relative to that attach point (head-local metres; the head centre is the origin). Persists across restarts.',{object:OBJ,name:S('Library name'),attach:S('head|hair|face|torso|back|armL|armR|legL|legR|hips|root'),position:V3('Offset'),rotation_deg:V3('Rotation offset degrees'),scale:Nm('Uniform scale (default 1)'),tags:{type:'array',items:{type:'string'}}},['object','name','attach'],async a=>{
+  const r=await SH.lib.saveWearable(find(a.object),a.name,{attach:a.attach,position:a.position,rotation_deg:a.rotation_deg,scale:a.scale,tags:a.tags});return ok({saved:r.name,kind:'wearable',attach:r.attach,usage:'wear_asset or cast item {"wear":["'+r.name+'"]} or hair:{"style":"asset:'+r.name+'"}'})});
+tool('wear_asset','Put a saved wearable on an avatar (optionally override attach/position/rotation/scale). It is remembered in the avatar recipe, so saving the character keeps it.',{avatar:OBJ,asset:S('Wearable name'),attach:S(''),position:V3(''),rotation_deg:V3(''),scale:Nm('')},['avatar','asset'],async a=>{
+  const av=avOf(a.avatar);await SH.lib.ready;SH.wear(av,a.asset,{attach:a.attach,position:a.position,rotation_deg:a.rotation_deg,scale:a.scale});touch();return ok({avatar:av.name,wearing:(av.userData.avatar.wear||[]).map(w=>w.name)})});
+tool('remove_wearable','Take a wearable off an avatar.',{avatar:OBJ,asset:S('Wearable name')},['avatar','asset'],async a=>{const av=avOf(a.avatar);return ok({removed:SH.unwear(av,a.asset)})});
+tool('save_character','Save a finished avatar (skin, hair, outfit, wearables, expression, proportions) permanently as a reusable character. Reuse in storyboards with cast item {"id":"newname","use":"<saved name>"} or place_from_library.',{avatar:OBJ,name:S('Character name'),tags:{type:'array',items:{type:'string'}}},['avatar','name'],async a=>{
+  const av=avOf(a.avatar),r=await SH.lib.saveObject(av,a.name,a.tags||[]);return ok({saved:r.name,kind:'character',usage:'cast:[{"id":"x","use":"'+r.name+'"}]'})});
+tool('import_and_save','Import a 3D model from a URL (.glb/.gltf/.obj/.zip), normalise its size, and save it to the persistent library as a prop (as:"object") or an avatar wearable (as:"wearable" with attach).',{url:S('Model URL (CORS-enabled)'),name:S('Library name'),as:S('object|wearable'),attach:S('For wearable: head|hair|torso|back|armL|armR...'),size:Nm('Longest dimension in metres (default: keep)'),position:V3('Wearable offset')},['url','name'],async a=>{
+  const imp=TOOLS.find(x=>x.name==='import_model'),res=await imp.fn({url:a.url,name:a.url.split('?')[0].split('/').pop()||'model.glb'});const meta=JSON.parse(res.content[0].text),o=find(meta.uuid||meta.name);
+  if(a.size){const bb=new THREE.Box3().setFromObject(o),sz=bb.getSize(new THREE.Vector3()),m=Math.max(sz.x,sz.y,sz.z)||1;o.scale.multiplyScalar(a.size/m)}o.name=a.name;
+  const rec=(a.as==='wearable')?await SH.lib.saveWearable(o,a.name,{attach:a.attach||'head',position:a.position}):await SH.lib.saveObject(o,a.name,[]);rebuild();ol();return ok({saved:rec.name,kind:rec.type,in_scene:o.name})});
+tool('delete_from_library','Remove an item from the persistent library. kind = characters|hair|outfits|expressions|assets (assets = props and wearables).',{kind:S('characters|hair|outfits|expressions|assets'),name:S('Item name')},['kind','name'],async a=>{
+  const store={characters:'avatars',hair:'hair',outfits:'outfits',expressions:'expressions',assets:'assets'}[a.kind];if(!store)fail('kind must be characters|hair|outfits|expressions|assets');
+  const all=await SH.lib.all(store),rec=all.find(r=>r.name.toLowerCase()===a.name.toLowerCase());if(!rec)fail('No '+a.kind+' named "'+a.name+'"');await SH.lib.del(store,rec.id);return ok({deleted:rec.name})});
+tool('place_from_library','Place a saved asset or avatar into the current scene.',{asset:S('Library name'),position:V3(''),scale:Nm(''),rotation_y_deg:Nm(''),name:S('Rename')},['asset'],async a=>{
+  const o=await SH.lib.placeAsset(a.asset,{position:a.position,scale:a.scale,rotation_y:a.rotation_y_deg,name:a.name});touch();return ok(info(o))});
+tool('polyhaven_search','Search Poly Haven (free CC0). type models|hdris. Returns ids to pass to polyhaven_import.',{query:S('Search words'),type:S('models|hdris'),limit:Nm('Default 12')},[],async a=>{
+  const r=await SH.polyhaven.search(a.query||'',a.type||'models',a.limit||12);return ok({results:r.map(x=>({id:x.id,name:x.name,categories:x.categories}))})},{ro:true});
+tool('polyhaven_import','Import a Poly Haven model (or set an HDRI as sky/lighting when hdri:true). size = longest side in metres.',{id:S('Poly Haven asset id'),hdri:Bl('Treat as HDRI'),resolution:S('1k|2k'),size:Nm('Longest dimension in metres'),position:V3(''),rotation_y_deg:Nm('')},['id'],async a=>{
+  if(a.hdri){await SH.polyhaven.setHdri(a.id,a.resolution);return ok({hdri:a.id})}const g=await SH.polyhaven.importModel(a.id,{resolution:a.resolution,size:a.size,position:a.position,rotation_y:a.rotation_y_deg});touch();return ok(info(g))});
+
 // ---------- dispatcher ----------
 let chain=Promise.resolve();const queued=fn=>{const p=chain.then(fn,fn);chain=p.catch(()=>{});return p};
 const ACT=[];window.McpActivity=ACT;
@@ -2226,4 +3287,5 @@ RELAY_CODE=window.__RELAY_CODE__||'';
 buildPanel();
 })();
 
-</script></body></html>
+</script>
+<script src="town/mp4mux.js"></script><script src="town/town-bridge.js"></script></body></html>
