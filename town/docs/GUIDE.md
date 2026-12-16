@@ -1,8 +1,10 @@
 # Town Studio guide (read once per session)
 
-You control a 3D movie editor in the user's browser. Two systems, one MCP:
-- **Town Studio** (`town_*` tools): Roblox-style "In This Town" story videos. R6 avatars with 20 hand-drawn expressions (faces), 30+ poses, a pastel city, cinematic lighting moods, flying camera, captions, voice + music. Renders on the user's GPU, faster than real time. **Default choice for story videos.**
-- **Blendr editor** (the plain tools: create_character, add_prop, lighting_preset, camera_move, render_start ...): the editor's own skinned characters with blendshape faces, props and timeline. Use it when the user wants those models; check them with `screenshot`. Town videos and editor scenes render separately (different engines); join the two mp4 files afterwards if the user wants one video.
+You control a 3D movie editor in the user's browser. Two systems, one creative workflow:
+- **Town Studio** (`town_*` tools): Roblox-style story videos with animated R6 characters, classic hand-drawn faces, cinematic lighting, a flying camera, captions, voice and music. It now also supports the editor-inspired **Studio face painter** (40+ face presets and custom face parameters), expanded outfit textures, extra hair aliases, accessories and named character recipes. Town R6 actors still use the Town body and animation system.
+- **Blendr editor** (the plain tools: `create_character`, `spawn_avatar`, `style_avatar`, `set_expression`, `add_prop`, `lighting_preset`, `camera_move`, `render_start` ...): the editor's full skinned characters, blendshape faces, saved custom assets, props and timeline. Use it when its rigged models, custom assets or timeline fit the shot better.
+
+**The AI may use Town, the editor, or both together.** Do not force a whole video into one system. Pick the best tool for each shot, and keep one shared cast/look bible (character names, skin tone, hair shape/colour, outfit, accessories and expression style) so recurring characters stay recognizable. If both systems are used in one video, render their shots in their own renderer, then join/composite the clips in story order. The two renderers are separate; a saved custom editor character is not automatically imported as the same rigged mesh into Town, so recreate its look with a Town `character` / `outfit` preset when needed.
 
 ## Craft references (call `town_help topic=...`, read each only at its step)
 - `story`: structure, writing rules, hook, viral baseline. Read BEFORE writing the script; show the user script + checkpoint, build after their yes.
@@ -13,7 +15,7 @@ Rules of the road: one video = one fresh chat; plan and build place by place (ge
 
 ## Workflow (loop until it looks great, then render once)
 0. Story first (`topic=story`): script + checkpoint with the user.
-1. `town_help` (this), `town_list`, `town_catalog` (faces, poses, moods, camera moves, TOWN shots).
+1. `town_help` (this), `town_list`, `town_catalog` (classic + Studio faces, outfit/character presets, hair, accessories, poses, moods, camera moves, TOWN shots).
 2. Start from a model: `town_episode_read slug=library_test` (set + cast + 5 flying takes). Copy its structure.
 3. Write the story: `town_episode_set slug=<id> files={...} script="narration text"` (placeholder timings) -> it saves, builds and reports errors with `file:line`.
 4. **Watch it**: `town_contact_sheet fps=2` (use fps 6-8 on a fast move, or `start/end` to zoom in time). Fix with `town_episode_edit` (small str-replace) and look again. Check: no blown whites, camera never inside geometry, faces readable, moods match the story, text legible, no empty foreground.
@@ -31,7 +33,12 @@ Everything you save lives on the user's disk (`town/episodes/<slug>/src/*.js`, `
 - Faces carry the acting: change `face:` on every beat (talk/worried/shock/determine/smug/sad/rire_yeux_fermes...), pair with a pose.
 
 ## Engine API (units = studs; adult R6 = 5.2 tall; ground G = 0.3; yaw 0 = camera on +z)
-- Actors: `makeR6({h, top, topCol, top2, pants, pantsCol, shoes, hair, hairCol, acc:[..], overlays:[..], face, seed})`; `kid(seed,{h})` random townsperson. tops: tee hoodie jacket plaid track suit uniform dress overalls lab. hair: messy spiky curly girl bun side buzz bald. acc: police tophat crown chain sash tie bowtie glasses sunglasses goggles headband hardhat. Ask `town_catalog` for the full lists of faces / poses / overlays.
+- Actors: `makeR6({h, top, topCol, top2, pants, pantsCol, shoes, hair, hairCol, acc:[..], overlays:[..], face, seed})`; `kid(seed,{h})` random townsperson.
+- **Editor-inspired Studio faces:** set `faceStyle:'studio'` (or use one of the named character recipes, which already selects it). Examples: `makeR6({character:'anime_heroine'})`, `makeR6({character:'rival', face:'angry'})`, or `makeR6({faceStyle:'studio', face:'starry'})`. Face presets include neutral, smile, happy, laugh, grin, joy, sparkle, love, sad, cry, sob, angry, furious, worried, scared, shock, surprised, smug, evil, sleepy, tired, deadpan, blank, wink, embarrassed, determined, gloom, cat, closed, dizzy, shy, pout, kiss, uwu, proud, yawn, teary, starry, annoyed, nervous, cutesmile and serious. Custom parameter objects can be passed as a face value. Classic Town faces remain the default unless Studio mode is requested.
+- **Character recipes:** `anime_hero`, `anime_heroine`, `best_friend`, `rival`, `school_student`, `scientist`, `cozy_friend`, `fantasy_guardian`. `character` is a starting recipe; explicit `makeR6` fields override it.
+- **Extra outfit presets:** `street_zip`, `goth_web`, `star_hoodie`, `corset_denim`, `black_star`, `pink_bow`, `pastel_cardigan`, `cozy_sweater`, `varsity`, `long_coat`, `blouse_skirt`, `summer_dress`, `denim_overalls`, `science_coat`. Use `makeR6({outfit:'star_hoodie', faceStyle:'studio', face:'happy'})`.
+- Hair includes the Town engine's actual `long`, `bob`, `ponytail`, `twin_tails` and `braids` meshes. Editor-specific hair names such as `messy_fringe_boy`, `emo_fringe`, `fluffy_boy`, `wavy_long_bangs`, `long_straight_part`, `high_bun_wisps`, `bob_bangs` and `twin_buns` are mapped to the closest available Town mesh.
+- Extra tops include cardigan, sweater, coat, blouse, varsity, webtee, starhoodie, corset, cropstar, bowcrop and tank. Extra pants include cargo, starjeans and denimshorts. Accessories include bow / flower clips, headphones, hair clips and cross, plus the existing Town accessories. Ask `town_catalog` for the live lists of Studio faces, outfits, character recipes, hair, tops, bottoms, poses and accessories.
 - Animate: `key(actor, t, {at:[x,y,z], ry, pose, face, ease:'smooth'|'out'|'in'|'linear', visible, scale})`. `at` without ease teleports (do it at cuts). ry 0 faces +z; -PI/2 faces world -x. Call `snapKeysToCuts(SHOTS)` once in 90_render.
 - Timing: `W('phrase', n, end)` = onset of a phrase in words.json (throws with the phrase name if absent: check spelling/apostrophes). `WORDS` array, `DURATION`.
 - Camera shot = `{t0, t1, at:[x,y,z], dist, yaw, pitch, fov?, move | path, time?, sway?}`; `TOWN.shots.aerial|street|plaza|hallLow...` are tested framings: `{...TOWN.shots.street, t0, move}`.
@@ -43,3 +50,8 @@ Everything you save lives on the user's disk (`town/episodes/<slug>/src/*.js`, `
 
 ## Audio
 Voice = ElevenLabs (the user makes it; Scruffy Duck voice id 8VJBrRk4O7tFoB5kqxa6, eleven_v4, stability 0, similarity .8, style .8, prefix `[excited] [storytelling] [fast-paced]`, ~157 wpm: 10 s ~ 26-28 words). Music bed default `town/music/bed_eleven.mp3` mixed 10.8 dB under the voice (config `music`, `music_db`; `music:false` = none). Final audio is AAC in Chrome/Edge (Opus if the browser has no AAC encoder).
+
+
+### Advanced character body shapes
+
+`makeR6({ gender: 'female', bodyShape: 'feminine', outfit: 'pink_bow' })` selects a gently tapered, rounded feminine silhouette. Use `bodyShape: 'masculine'` or `'athletic'` for a broader shoulder profile, and `'classic'` for the original block silhouette. Clothing uses the same deformed torso geometry and painted clothing atlas, so tops and dresses follow the selected torso shape. This is a stylized rig option, not a fixed body ideal; choose proportions to suit the character and costume.
