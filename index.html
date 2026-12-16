@@ -1783,7 +1783,6 @@ function ui(){
   const P=$('#moviePanel');if(!P)return;
   const sel_=(id,opts)=>'<select id="'+id+'" style="flex:1">'+opts.map(o=>'<option>'+o+'</option>').join('')+'</select>';
   P.innerHTML='<h4>Movie Kit</h4><div class="hint">Fast building blocks. Everything here is also available to your AI through MCP.</div>'+
-  '<div class="f"><span>Time / mood</span>'+sel_('kLight',K.lightingPresets)+'<button id="kLightGo">Apply</button></div>'+
   '<div class="f"><span>Color grade</span>'+sel_('kGrade',K.gradePresets)+'<button id="kGradeGo">Apply</button></div>'+
   '<div class="f"><span>Sky</span><input id="kSkyT" type="color" value="#3a78c9"><input id="kSkyB" type="color" value="#cfe6ff"><button id="kSkyGo">Gradient</button></div>'+
   '<div class="f"><span>Fog</span><input id="kFogN" type="number" class="tiny" value="15"><input id="kFogF" type="number" class="tiny" value="70"><button id="kFogOn">On</button><button id="kFogOff">Off</button></div>'+
@@ -1797,7 +1796,6 @@ function ui(){
   '<div class="f"><span>Clone array</span><input id="kArN" type="number" class="tiny" value="5"><input id="kArX" type="number" class="tiny" value="2" title="offset x"><input id="kArY" type="number" class="tiny" value="0" title="offset y"><input id="kArZ" type="number" class="tiny" value="0" title="offset z"><button id="kArGo">Clone</button></div>'+
   '<div class="f"><button id="kThree">Three-point lights</button><button id="kWalk">Walk cycle ×4 on selected</button></div>';
   const run=fn=>()=>{try{const r=fn();say('Done')}catch(e){say('Failed: '+e.message)}};
-  $('#kLightGo').onclick=run(()=>K.lighting($('#kLight').value));
   $('#kGradeGo').onclick=run(()=>K.grade($('#kGrade').value));
   $('#kSkyGo').onclick=run(()=>K.sky($('#kSkyT').value,$('#kSkyB').value));
   $('#kFogOn').onclick=run(()=>K.fog(null===0?0:'#cfd8e3',+$('#kFogN').value,+$('#kFogF').value));$('#kFogOff').onclick=run(()=>K.fog(null));
@@ -1850,7 +1848,7 @@ const R6 = {
   // the spec albedos (#F6D3B6 #F2C08C #D1A07E #8E5A40 #5E3A2C) render grey-green under the core's blue hemi light (red gain 0.70, green 0.97)
   skins: ['#FFBC9E', '#FFAA60', '#ECA589', '#BA6134', '#7B4034', '#FFDCB6'],   // [5] cream: the refs' most common close-up skin (renders #FFFADE-#FDFDDE)
   hairCols: ['#B0644A', '#2B2626', '#F27F45', '#F5DC70', '#C9BFBF', '#F7EEEA'],   // brown black ginger blond grey white: calibrated like the skins (spec #69423C #2B2626 #C8682E #E8C86A #BDBCC3 #F2F2F2)
-  hairs: ['messy', 'spiky', 'curly', 'girl', 'bun', 'side', 'buzz', 'bald'],
+  hairs: ['messy', 'spiky', 'curly', 'girl', 'bun', 'side', 'buzz', 'bald', 'long', 'bob', 'ponytail', 'twin_tails', 'braids'],
   tops: ['tee', 'hoodie', 'jacket', 'plaid', 'track', 'suit', 'uniform', 'dress', 'overalls', 'lab'],
   pants: ['jeans', 'plain', 'shorts', 'track'],
   topCols: ['#7cc9f2', '#f5823c', '#1fc3cf', '#3aa65a', '#e2383f', '#f3c13f', '#8758d0', '#f175ae', '#f1f3f5', '#2e3f7a'],
@@ -2065,7 +2063,7 @@ function pocket(g, x, y, w, h, c, button = true) {   // flap pocket
   if (button) { g.fillStyle = '#d9dde2'; g.beginPath(); g.arc(x + w / 2, y + 10, 6, 0, 7); g.fill(); }
 }
 function logo(g, x, y, c) { g.fillStyle = c; g.beginPath(); g.arc(x, y, 44, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); for (const [px, py] of [[8, -30], [-18, 6], [0, 6], [-8, 30], [18, -6], [0, -6]]) g.lineTo(x + px, y + py); g.fill(); }   // our own round logo: a bolt
-const SLEEVE = { tee: 'short', dress: 'short', overalls: 'short', suit: 'suit', track: 'stripes', uniform: 'patch', lab: 'plain' };
+const SLEEVE = { tee: 'short', dress: 'short', overalls: 'short', suit: 'suit', track: 'stripes', uniform: 'patch', lab: 'plain', cardigan: 'plain', sweater: 'rib', coat: 'plain', blouse: 'short', varsity: 'suit' };
 function paintTop(g, A, kind, c, c2) {
   if (kind === 'plaid') tartan(g, A.W, A.H, c); else { g.fillStyle = c; g.fillRect(0, 0, A.W, A.H); }
   const sides = fn => { inP(g, A.L, fn); inP(g, A.R, fn); }, all4 = fn => { inP(g, A.L, fn); inP(g, A.R, fn); inP(g, A.B, fn); };
@@ -2081,6 +2079,38 @@ function paintTop(g, A, kind, c, c2) {
       rib(g, 0, 452, 512, 60, c);
     }); inP(g, A.B, () => { g.fillStyle = shade(c, 0.84); g.beginPath(); g.roundRect(126, -40, 260, 210, 70); g.fill(); g.strokeStyle = shade(c, 0.66); g.lineWidth = 3; g.stroke(); g.beginPath(); g.moveTo(256, 0); g.lineTo(256, 168); g.stroke(); rib(g, 0, 452, 512, 60, c); });
       sides((w, h) => rib(g, 0, h - 60, w, 60, c)); break;
+    case 'sweater': inP(g, A.F, () => {
+      neck(g, 58, 42, shade(c, 0.72)); g.fillStyle = shade(c, 0.92);
+      for (let x = 34; x < 478; x += 28) g.fillRect(x, 104, 5, 360);
+      g.strokeStyle = shade(c, 1.18); g.lineWidth = 7;
+      for (let x = 62; x < 470; x += 56) { g.beginPath(); g.moveTo(x, 150); g.lineTo(x + 18, 220); g.lineTo(x, 290); g.stroke(); }
+      rib(g, 0, 462, 512, 50, shade(c, 0.82));
+    }); all4((w, h) => rib(g, 0, h - 52, w, 52, shade(c, 0.82))); break;
+    case 'cardigan': inP(g, A.F, () => {
+      openFront(g, 188, 324, c2 || '#f4e9dd', c); g.fillStyle = shade(c, 0.82); g.fillRect(244, 0, 24, 512);
+      g.fillStyle = '#f5e6c8'; for (const y of [120, 220, 320, 420]) { g.beginPath(); g.arc(256, y, 7, 0, 7); g.fill(); }
+      pocket(g, 34, 300, 100, 78, c); pocket(g, 378, 300, 100, 78, c);
+      rib(g, 0, 466, 188, 46, c); rib(g, 324, 466, 188, 46, c);
+    }); all4((w, h) => rib(g, 0, h - 48, w, 48, c)); break;
+    case 'coat': inP(g, A.F, () => {
+      openFront(g, 184, 328, c2 || '#e7eaf0', c); g.fillStyle = shade(c, 0.78); g.fillRect(242, 0, 28, 512);
+      g.strokeStyle = shade(c, 0.68); g.lineWidth = 5;
+      for (const y of [150, 250, 350, 450]) { g.beginPath(); g.moveTo(188, y); g.lineTo(324, y); g.stroke(); }
+      pocket(g, 22, 300, 110, 90, c); pocket(g, 380, 300, 110, 90, c);
+    }); all4((w, h) => { g.fillStyle = shade(c, 0.82); g.fillRect(0, h - 28, w, 28); }); break;
+    case 'blouse': inP(g, A.F, () => {
+      neck(g, 52, 34, shade(c, 0.72)); g.fillStyle = c2 || '#f6f2ec';
+      g.beginPath(); g.moveTo(190, 0); g.lineTo(256, 120); g.lineTo(322, 0); g.closePath(); g.fill();
+      g.strokeStyle = shade(c, 0.75); g.lineWidth = 4; g.beginPath(); g.moveTo(256, 118); g.lineTo(256, 500); g.stroke();
+      g.fillStyle = '#f6e6c6'; for (const y of [170, 250, 330, 410]) { g.beginPath(); g.arc(266, y, 5, 0, 7); g.fill(); }
+    }); all4((w, h) => { g.fillStyle = shade(c, 0.9); g.fillRect(0, h - 18, w, 18); }); break;
+    case 'varsity': inP(g, A.F, () => {
+      openFront(g, 190, 322, c2 || '#f4f4f4', c); g.fillStyle = shade(c, 0.72); g.fillRect(242, 0, 28, 512);
+      g.fillStyle = '#f4f4f4'; for (const x of [72, 410]) g.fillRect(x, 0, 18, 470);
+      g.fillStyle = '#e6bb52'; g.beginPath(); g.arc(256, 210, 54, 0, 7); g.fill();
+      g.fillStyle = shade(c, 0.85); g.font = 'bold 72px Arial'; g.textAlign = 'center'; g.fillText('R', 256, 236);
+      rib(g, 0, 466, 512, 46, c);
+    }); all4((w, h) => rib(g, 0, h - 48, w, 48, c)); break;
     case 'jacket': case 'plaid': inP(g, A.F, () => {
       const x0 = kind === 'plaid' ? 190 : 172, x1 = 512 - x0; openFront(g, x0, x1, c2, c);
       if (kind === 'jacket') { logo(g, 256, 236, shade(c, 0.9)); pocket(g, 40, 268, 106, 82, c); pocket(g, 366, 268, 106, 82, c); rib(g, 0, 470, x0, 42, c); rib(g, x1, 470, 512 - x1, 42, c); }
@@ -2191,8 +2221,13 @@ function hairGeo(style) {   // the refs' hair: a thick visor wider than the head
   const P = [], rb = (w, h, d, x, y, z, r = 0.08, rx = 0, ry = 0, rz = 0) => P.push(put(new RoundedBoxGeometry(w, h, d, 2, r), x, y, z, rx, ry, rz));
   const cap = () => rb(1.38, 0.30, 1.36, 0, 1.03, 0.03, 0.1);   // overhangs the forehead by 0.1
   const back = () => { rb(1.34, 0.66, 0.14, 0, 0.85, -0.59, 0.06); for (const s of [-1, 1]) rb(0.14, 0.52, 0.92, s * 0.655, 0.86, -0.12, 0.06); };
-  const peaks = (n, z, y, rx, r, h, seed) => { for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * 1.2 / n, j = hash(i * 7.1 + seed);   // base at (x, y, z), leaning rx forward
+  const peaks = (n, z, y, rx, r, h, seed) => { for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * 1.2 / n, j = hash(i * 7.1 + seed);
     P.push(put(TUFT, x + (j - 0.5) * 0.06, y, z, rx + (j - 0.5) * 0.4, 0, -x * 0.5 + (j - 0.5) * 0.7, r * (0.9 + 0.25 * hash(i * 2.3 + seed)), h * (0.7 + 0.6 * hash(i + seed)), r)); } };
+  const wave = (pts, radius, seed) => {
+    const curve = new THREE.CatmullRomCurve3(pts.map(q => V3(q[0], q[1], q[2])));
+    P.push(new THREE.TubeGeometry(curve, 22, radius, 8, false).toNonIndexed());
+    P.push(put(blob(seed, .15), pts[0][0], pts[0][1], pts[0][2], 0, 0, 0, radius*1.25, radius*1.25, radius*1.25));
+  };
   switch (style) {
     case 'messy': cap(); back();   // 3 rows of broad sculpted peaks: the front row leans forward over the fringe
       peaks(5, 0.42, 1.08, 1.2, 0.3, 0.4, 2); peaks(5, 0.04, 1.12, 0.5, 0.3, 0.28, 9); peaks(4, -0.32, 1.08, -0.3, 0.28, 0.24, 17);
@@ -2210,6 +2245,42 @@ function hairGeo(style) {   // the refs' hair: a thick visor wider than the head
     case 'girl': cap(); rb(1.36, 1.62, 0.26, 0, 0.42, -0.64, 0.1); for (const s of [-1, 1]) rb(0.16, 1.3, 1.0, s * 0.69, 0.52, -0.1, 0.07);
       for (const k of [-1, 1]) P.push(put(blob(k + 61, 0.3), k * 0.33, 0.98, 0.66, 0, 0, k * 0.22, 0.38, 0.17, 0.12));   // fringe parted in the middle, swept to both sides
       break;
+    case 'long': case 'bob': {
+      cap(); rb(1.28, style === 'bob' ? .92 : 1.48, .18, 0, style === 'bob' ? .42 : .18, -.62, .08);
+      for (const side of [-1,1]) {
+        rb(.2, style === 'bob' ? .9 : 1.35, .82, side*.64, style === 'bob' ? .46 : .28, -.12, .08);
+        if(style==='long'){
+          wave([[side*.52,.92,.28],[side*.62,.68,.30],[side*.55,.40,.34],[side*.66,.18,.24],[side*.58,-.08,.20]],.105,101+side);
+          wave([[side*.67,.86,-.05],[side*.73,.55,-.18],[side*.68,.26,-.22],[side*.75,.02,-.28]],.095,111+side);
+          wave([[side*.48,.80,-.62],[side*.55,.48,-.70],[side*.48,.20,-.66],[side*.54,-.10,-.62]],.12,121+side);
+        } else wave([[side*.55,.82,.22],[side*.66,.56,.25],[side*.58,.32,.28],[side*.64,.12,.20]],.10,131+side);
+      }
+      wave([[-.40,1.16,.48],[-.18,1.10,.64],[.12,1.02,.68],[.38,.88,.56]],.105,141);
+      wave([[.02,1.18,.46],[.28,1.10,.62],[.46,.98,.60],[.50,.86,.48]],.085,142); break;
+    }
+    case 'ponytail': {
+      cap(); back(); P.push(put(blob(150),0,1.15,-.48,0,0,0,.36,.28,.34));
+      wave([[0,1.08,-.52],[.08,.82,-.72],[.02,.54,-.82],[.16,.26,-.78],[.10,-.04,-.72]],.16,151);
+      wave([[.08,.78,-.72],[.24,.58,-.76],[.18,.30,-.72],[.28,.08,-.68]],.10,152);
+      for(const side of [-1,1])wave([[side*.55,.90,.12],[side*.64,.58,.16],[side*.58,.30,.10]],.09,153+side); break;
+    }
+    case 'twin_tails': {
+      cap(); back();
+      for(const side of [-1,1]){
+        P.push(put(blob(160+side),side*.62,.88,-.18,0,0,0,.20,.20,.20));
+        wave([[side*.62,.88,-.18],[side*.78,.64,-.28],[side*.84,.38,-.34],[side*.74,.12,-.40],[side*.80,-.08,-.46]],.135,161+side);
+        wave([[side*.64,.76,-.22],[side*.88,.54,-.34],[side*.78,.28,-.42]],.08,171+side);
+      }
+      wave([[-.40,1.16,.48],[-.12,1.12,.64],[.18,1.02,.66],[.42,.88,.52]],.09,180); break;
+    }
+    case 'braids': {
+      cap(); back();
+      for(const side of [-1,1]){
+        for(let i=0;i<8;i++){const y=.82-i*.13,x=side*(.65+.035*Math.sin(i*1.4)),z=.08-.03*i;P.push(put(blob(190+i+side,.18),x,y,z,0,0,side*.2,.12,.16,.12))}
+        wave([[side*.62,.88,.04],[side*.72,.62,.02],[side*.70,.34,-.06],[side*.72,.08,-.12]],.09,200+side);
+      }
+      wave([[-.38,1.16,.46],[-.12,1.12,.62],[.16,1.03,.64],[.38,.90,.50]],.09,210); break;
+    }
     case 'bun': cap(); back(); P.push(put(blob(7), 0, 1.33, -0.3, 0, 0, 0, 0.33, 0.3, 0.33)); break;
     case 'side': cap(); back();   // side part: long strands combed from the part line, a swoop over the forehead
       for (let i = 0; i < 5; i++) P.push(put(blob(i + 80, 0.2), -0.42 + i * 0.22, 1.17 + (i === 1 ? 0.06 : 0.03), -0.02, 0, 0, (i < 1 ? 0.5 : -0.25), 0.16, 0.12, 0.66));
@@ -2221,7 +2292,7 @@ function hairGeo(style) {   // the refs' hair: a thick visor wider than the head
   }
   return (HAIRGEO[style] = P.length ? mergeGeometries(P) : null);
 }
-const HAIR_ALIAS = { short: 'side', long: 'girl', pigtails: 'girl' };
+const HAIR_ALIAS = { short: 'side', pigtails: 'twin_tails', twintail: 'twin_tails', pony: 'ponytail', straight_long: 'long', female_long: 'long' };
 const hairMats = new Map(), hairMat = c => { if (!hairMats.has(c)) hairMats.set(c, plastic(c, { roughness: 0.45, envMapIntensity: 0.2 })); return hairMats.get(c); };
 
 // ---- accessories (head space: bottom of the head at y 0; torso space: centre of the torso) ----
@@ -2249,6 +2320,33 @@ function addAcc(A, name) {
     case 'chain': { const pts = []; for (let i = 0; i <= 16; i++) { const a = -Math.PI / 2 + i / 16 * Math.PI; pts.push(new THREE.SphereGeometry(0.075, 10, 8).translate(0.56 * Math.sin(a), 0.2 + 0.75 * (1 - Math.cos(a)), 0.53)); }
       pts.push(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 20).rotateX(Math.PI / 2).translate(0, 0.0, 0.54)); m(mergeGeometries(pts), GOLD, 0, 0, 0, T); break; }
     case 'sash': box(0.34, 2.5, 1.06, plastic(c || '#c8202c'), 0, 0, 0, T).rotation.z = 0.72; break;
+    case 'bow': {
+      const b=plastic(c||'#e85b91',{roughness:.48});
+      for(const side of [-1,1]) { const q=m(new THREE.SphereGeometry(.19,18,12),b,side*.17,1.02,.60); q.scale.set(.95,.68,.32); q.rotation.z=side*.35; }
+      m(new THREE.SphereGeometry(.085,16,12),plastic('#f6d58c'),0,1.02,.67).scale.set(1,1,.5); break;
+    }
+    case 'flower': {
+      const f=plastic(c||'#f6a6c8',{roughness:.5});
+      for(let i=0;i<5;i++){const a=i*Math.PI*2/5,q=m(new THREE.SphereGeometry(.105,14,10),f,Math.cos(a)*.16,1.0+Math.sin(a)*.16,.62);q.scale.set(1,.72,.35)}
+      m(new THREE.SphereGeometry(.07,12,10),plastic('#f3ce55'),0,1,.69); break;
+    }
+    case 'earrings': {
+      const e=plastic(c||'#e8c16a',{metalness:.75,roughness:.28});
+      for(const side of [-1,1]) { const q=m(new THREE.TorusGeometry(.09,.025,8,20),e,side*.67,.36,.08); q.rotation.x=Math.PI/2; } break;
+    }
+    case 'hairclip': {
+      const cl=plastic(c||'#f3c66c',{metalness:.35,roughness:.3});
+      rbox(.34,.09,.05,cl,.43,.79,.61,h,.025); ball(.045,plastic('#fff1cf'),.55,.79,.65,h); break;
+    }
+    case 'scarf': {
+      const sc=plastic(c||'#c95d7e',{roughness:.9});
+      rbox(.72,.18,.16,sc,0,.83,.48,T,.06); rbox(.18,.62,.13,sc,.28,.52,.50,T,.04); break;
+    }
+    case 'backpack': {
+      const bp=plastic(c||'#4b6f9f',{roughness:.85});
+      rbox(.92,1.12,.34,bp,0,.05,-.58,T,.12);
+      rbox(.52,.24,.38,plastic('#344d72'),0,-.25,-.55,T,.06); break;
+    }
     case 'tie': { const t = plastic(c || '#c62a35'); box(0.2, 0.16, 0.06, t, 0, 0.88, 0.52, T); box(0.2, 0.86, 0.04, t, 0, 0.38, 0.52, T); box(0.15, 0.15, 0.04, t, 0, -0.05, 0.52, T).rotation.z = Math.PI / 4; break; }
     case 'bowtie': { const t = plastic(c || '#1d1d22'); for (const s of [-1, 1]) m(new THREE.ConeGeometry(0.12, 0.22, 4), t, s * 0.12, 0.88, 0.54, T).rotation.z = s * Math.PI / 2; box(0.08, 0.1, 0.08, t, 0, 0.88, 0.55, T); break; }
     case 'glasses': { const b = plastic(c || '#1b1b1f', { roughness: 0.3 }); for (const s of [-1, 1]) m(new THREE.TorusGeometry(0.13, 0.022, 8, 28), b, s * 0.194, ey, 0.62); box(0.13, 0.03, 0.03, b, 0, ey + 0.03, 0.625, h); break; }
@@ -2439,6 +2537,138 @@ function makeCrowd(spots, o = {}) {   // spots: [[x, y, z, ry, scale?], ...]
   im.castShadow = im.receiveShadow = true; scene.add(im);
   return { mesh: im, update: t => { u.time.value = t; } };
 }
+
+/* ===== UPGRADE: soft-shaded textures, new tops / sleeves / legs, new accessories ===== */
+const SOFTR = (g, rects) => {
+  g.save(); g.globalCompositeOperation = 'source-atop';
+  for (const p of rects) inP(g, p, (w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,0.11)'); gr.addColorStop(0.5, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(20,10,30,0.17)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    const gx = g.createLinearGradient(0, 0, w, 0); gx.addColorStop(0, 'rgba(20,10,30,0.13)'); gx.addColorStop(0.2, 'rgba(0,0,0,0)'); gx.addColorStop(0.8, 'rgba(0,0,0,0)'); gx.addColorStop(1, 'rgba(20,10,30,0.13)'); g.fillStyle = gx; g.fillRect(0, 0, w, h);
+    g.globalAlpha = 0.045; g.fillStyle = '#000'; for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 1); g.globalAlpha = 1;
+  });
+  g.restore();
+};
+const star5 = (g, x, y, R, fill, stroke, lw) => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? R * 0.42 : R; g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } g.closePath(); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw || 3; g.lineJoin = 'round'; g.stroke(); } };
+const scallop = (g, x0, x1, y, r, fill, up) => { g.fillStyle = fill; for (let x = x0; x < x1; x += r * 2) { g.beginPath(); g.arc(x + r, y, r, 0, Math.PI, !!up); g.fill(); } };
+const cobweb = (g, cx, cy, R, colr) => {
+  g.save(); g.strokeStyle = colr; g.lineWidth = 3; g.lineCap = 'round'; const n = 9;
+  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); g.stroke(); }
+  for (let k = 1; k <= 5; k++) { const r = R * k / 5; g.beginPath(); for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; if (!i) g.moveTo(x, y); else { const am = (i - 0.5) / n * Math.PI * 2; g.quadraticCurveTo(cx + Math.cos(am) * r * 0.8, cy + Math.sin(am) * r * 0.8, x, y); } } g.stroke(); }
+  g.restore();
+};
+Object.assign(SLEEVE, { corset: 'offshoulder', cropstar: 'offshoulder', bowcrop: 'offshoulder', webtee: 'short', starhoodie: 'long', tank: 'bare' });
+const _pt = paintTop;
+paintTop = function (g, A, kind, c, c2) {
+  const rects = [A.F, A.B, A.L, A.R];
+  const bodiceSides = (top, bot) => { for (const p of [A.L, A.R, A.B]) inP(g, p, (w) => { g.fillStyle = c; g.fillRect(0, top, w, bot - top); g.strokeStyle = shade(c, 0.84); g.lineWidth = 3; for (let x = 40; x < w; x += 80) { g.beginPath(); g.moveTo(x, top + 14); g.lineTo(x, bot - 10); g.stroke(); } }); };
+  if (kind === 'webtee') {
+    _pt(g, A, 'tee', c, c2);
+    inP(g, A.F, () => { cobweb(g, 256, 270, 122, '#d7dbe4'); g.fillStyle = '#d7dbe4'; star5(g, 392, 150, 14, '#d7dbe4'); star5(g, 128, 370, 10, '#d7dbe4'); });
+  } else if (kind === 'starhoodie') {
+    _pt(g, A, 'hoodie', c, c2);
+    inP(g, A.F, () => { star5(g, 394, 232, 34, '#aeb4c0', '#8d94a1', 4); stitch(g, [[394, 192], [430, 232], [394, 272], [358, 232]], '#8d94a1', true, 2); });
+  } else if (kind === 'corset') {
+    g.clearRect(0, 0, A.W, A.H);
+    inP(g, A.F, () => {
+      const sh = shade(c, 0.86); g.fillStyle = c; g.fillRect(118, 0, 26, 130); g.fillRect(368, 0, 26, 130);
+      g.beginPath(); g.moveTo(84, 118); g.quadraticCurveTo(170, 86, 256, 124); g.quadraticCurveTo(342, 86, 428, 118); g.lineTo(438, 340); g.lineTo(74, 340); g.closePath(); g.fillStyle = c; g.fill();
+      g.strokeStyle = sh; g.lineWidth = 3; for (const x of [118, 168, 344, 394]) { g.beginPath(); g.moveTo(x, 140); g.lineTo(x + (x < 256 ? -5 : 5), 332); g.stroke(); }
+      g.fillStyle = sh; g.fillRect(224, 134, 5, 200); g.fillRect(283, 134, 5, 200);
+      g.strokeStyle = '#aab0bd'; g.lineWidth = 3.5; g.lineCap = 'round'; for (let y = 150; y < 318; y += 26) { g.beginPath(); g.moveTo(232, y); g.lineTo(280, y + 24); g.moveTo(280, y); g.lineTo(232, y + 24); g.stroke(); }
+      scallop(g, 74, 438, 338, 11, '#eceff6', 0); g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.beginPath(); g.moveTo(84, 120); g.quadraticCurveTo(170, 88, 256, 126); g.quadraticCurveTo(342, 88, 428, 120); g.stroke();
+    });
+    bodiceSides(112, 338);
+  } else if (kind === 'cropstar') {
+    g.clearRect(0, 0, A.W, A.H);
+    inP(g, A.F, () => {
+      g.fillStyle = c; g.fillRect(122, 0, 34, 150); g.fillRect(356, 0, 34, 150);
+      g.beginPath(); g.moveTo(96, 146); g.lineTo(416, 146); g.lineTo(424, 312); g.lineTo(88, 312); g.closePath(); g.fill();
+      g.fillStyle = shade(c, 1.35); g.fillRect(96, 146, 320, 8);
+      star5(g, 256, 232, 54, null, '#eceef4', 6); star5(g, 256, 232, 24, '#eceef4');
+      scallop(g, 88, 424, 310, 9, shade(c, 1.25), 0);
+    });
+    bodiceSides(146, 312);
+  } else if (kind === 'bowcrop') {
+    g.clearRect(0, 0, A.W, A.H);
+    inP(g, A.F, () => {
+      const lt = shade(c, 1.12); g.fillStyle = c; g.fillRect(122, 0, 30, 140); g.fillRect(360, 0, 30, 140);
+      g.beginPath(); g.moveTo(88, 132); g.quadraticCurveTo(172, 100, 256, 134); g.quadraticCurveTo(340, 100, 424, 132); g.lineTo(432, 322); g.lineTo(80, 322); g.closePath(); g.fillStyle = c; g.fill();
+      scallop(g, 88, 424, 128, 9, '#fff3f7', 1); scallop(g, 80, 432, 320, 10, '#fff3f7', 0);
+      g.fillStyle = shade(c, 1.28); for (const s of [-1, 1]) { g.save(); g.translate(256 + s * 40, 214); g.rotate(s * 0.35); g.beginPath(); g.ellipse(0, 0, 44, 27, 0, 0, 7); g.fill(); g.strokeStyle = shade(c, 0.85); g.lineWidth = 3; g.stroke(); g.restore(); }
+      g.fillStyle = shade(c, 0.9); g.beginPath(); g.arc(256, 214, 15, 0, 7); g.fill(); g.fillStyle = shade(c, 1.2); g.beginPath(); g.moveTo(246, 224); g.lineTo(224, 276); g.lineTo(252, 262); g.closePath(); g.fill(); g.beginPath(); g.moveTo(266, 224); g.lineTo(288, 276); g.lineTo(260, 262); g.closePath(); g.fill();
+    });
+    bodiceSides(130, 322);
+  } else _pt(g, A, kind, c, c2);
+  SOFTR(g, rects);
+};
+const _ps = paintSleeve;
+paintSleeve = function (g, A, style, c, plaid) {
+  const rects = [A.L, A.F, A.R, A.B];
+  if (style === 'offshoulder') {
+    g.clearRect(0, 0, A.W, A.H);
+    for (const p of rects) inP(g, p, (w, h) => {
+      const top = h * 0.17, cuff = h * 0.84;
+      g.fillStyle = c; g.fillRect(0, top, w, cuff - top); g.fillStyle = shade(c, 0.88); g.fillRect(0, top, w, 12);
+      folds(g, w, top + 30, cuff - 24, 3, p[0] + 5);
+      g.fillStyle = shade(c, 1.1); g.fillRect(0, cuff - 6, w, 14); scallop(g, 0, w, cuff + 6, w / 6, shade(c, 1.12), 0);
+    });
+  } else if (style === 'bare') { g.clearRect(0, 0, A.W, A.H); }
+  else _ps(g, A, style, c, plaid);
+  SOFTR(g, rects);
+};
+SHOES.warm_white = ['#eef2f8', '#a6b0bc']; SHOES.warm_pink = ['#f6e4ec', '#d3a5bb'];
+const _pl = paintLegs;
+paintLegs = function (g, A, kind, c, shoe) {
+  const base = { cargo: 'jeans', starjeans: 'jeans', denimshorts: 'shorts' }[kind] || kind, warm = /^warm_/.test(String(shoe));
+  _pl(g, A, base, c, warm ? 'white' : shoe);
+  const dark = col(c).getHSL({}).l < 0.25;
+  for (const p of [A.L, A.F, A.R, A.B]) inP(g, p, (w, h) => {
+    if (kind === 'cargo') {
+      g.fillStyle = '#0b0b0e'; g.fillRect(0, 0, w, 24); g.fillStyle = '#b9bec9'; for (let x = 20; x < w; x += 44) { g.beginPath(); g.arc(x, 12, 4, 0, 7); g.fill(); }
+      if (p === A.L || p === A.R) { g.fillStyle = shade(c, 1.22); g.fillRect(36, 120, w - 72, 86); g.strokeStyle = shade(c, 1.9); g.lineWidth = 3; g.setLineDash([9, 7]); g.strokeRect(40, 124, w - 80, 78); g.setLineDash([]); g.fillStyle = '#9aa0ac'; g.fillRect(w / 2 - 8, 196, 16, 10); }
+      g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 2.5; g.lineCap = 'round'; for (let i = 0; i < 7; i++) { const x = 20 + hash(p[0] + i * 7) * (w - 40), y = 240 + hash(p[1] + i * 3 + 1) * 110; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 18 * hash(i + 9), y + 10 * hash(i + 4)); g.stroke(); }
+      if (p === A.F) { g.save(); g.setLineDash([7, 5]); g.strokeStyle = '#d5d9e0'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); g.moveTo(10, 28); g.quadraticCurveTo(30, 170, 108, 96); g.stroke(); g.restore(); }
+    }
+    if (kind === 'starjeans') {
+      g.fillStyle = 'rgba(255,255,255,0.20)'; g.fillRect(0, 190, w, 120);
+      star5(g, 70, 150, 26, '#e7eef9', '#a9bfdc', 3); star5(g, 168, 292, 20, '#e7eef9', '#a9bfdc', 3); star5(g, 90, 330, 14, '#e7eef9', '#a9bfdc', 2);
+    }
+    if (kind === 'denimshorts') { star5(g, 80, 110, 18, '#e8f0fb', '#a3b9d6', 3); g.fillStyle = shade(c, 1.2); g.fillRect(0, 172, w, 10); scallop(g, 0, w, 186, 6, shade(c, 1.1), 0); }
+    if (warm) {
+      const [wc] = SHOES[shoe]; g.fillStyle = wc; g.fillRect(0, 232, w, 160); g.fillStyle = shade(wc, 0.9); for (let y = 250; y < 390; y += 14) g.fillRect(0, y, w, 3);
+      scallop(g, 0, w, 234, w / 8, wc, 1); g.fillStyle = 'rgba(0,0,0,0.08)'; g.fillRect(0, 372, w, 20);
+    }
+  });
+  SOFTR(g, [A.L, A.F, A.R, A.B]);
+};
+const _aa = addAcc;
+addAcc = function (A, name) {
+  const [k, c] = name.split(':'), h = A.head, T = A.torso, M2 = (geo, mat, x, y, z, p = h) => mesh(geo, mat, x, y, z, p);
+  const silver = plastic('#d9dde6', { metalness: 1, roughness: 0.28 });
+  switch (k) {
+    case 'headphones': {
+      const hm = plastic(c || '#f2f2f4', { roughness: 0.35 }), pad = plastic('#26262c', { roughness: 0.85 });
+      const b = M2(new THREE.TorusGeometry(0.72, 0.075, 12, 36, Math.PI), hm, 0, 0.56, 0); b.scale.y = 0.9;
+      for (const s of [-1, 1]) { const cup = M2(new THREE.CylinderGeometry(0.3, 0.3, 0.2, 28), hm, s * 0.74, 0.56, 0); cup.rotation.z = Math.PI / 2;
+        const pd = M2(new THREE.CylinderGeometry(0.25, 0.25, 0.1, 24), pad, s * 0.65, 0.56, 0); pd.rotation.z = Math.PI / 2; const ring = M2(new THREE.TorusGeometry(0.22, 0.03, 8, 24), silver, s * 0.85, 0.56, 0); ring.rotation.y = Math.PI / 2; }
+      return; }
+    case 'flowerclip': {
+      const pet = plastic(c || '#ffffff', { roughness: 0.5 });
+      for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2, p = M2(new THREE.SphereGeometry(0.13, 14, 10), pet, -0.46 + Math.cos(a) * 0.17, 0.98 + Math.sin(a) * 0.17, 0.52); p.scale.set(1.15, 1, 0.45); p.rotation.z = a; }
+      M2(new THREE.SphereGeometry(0.08, 12, 10), plastic('#f4d35a', { roughness: 0.6 }), -0.46, 0.98, 0.57); return; }
+    case 'hairclips': {
+      for (const [x, y] of [[0.43, 0.96], [0.5, 0.80]]) for (const r of [0.6, -0.6]) { const cl = M2(new THREE.BoxGeometry(0.3, 0.055, 0.05), silver, x, y, 0.6); cl.rotation.z = r; }
+      return; }
+    case 'cross': {
+      for (let i = 0; i <= 12; i++) { const t = i / 12, x = (t < 0.5 ? -1 : 1) * 0.42 * (1 - Math.abs(t - 0.5) * 2) * 1, side = t < 0.5 ? -1 : 1, u = 1 - Math.abs(t - 0.5) * 2; M2(new THREE.SphereGeometry(0.035, 8, 6), silver, side * 0.42 * u, 0.98 - 0.5 * u, 0.53, T); }
+      M2(new THREE.BoxGeometry(0.06, 0.26, 0.04), silver, 0, 0.36, 0.54, T); M2(new THREE.BoxGeometry(0.17, 0.05, 0.04), silver, 0, 0.42, 0.54, T); return; }
+    case 'bowhair': {
+      const bm = plastic(c || '#f58db4', { roughness: 0.45 });
+      for (const s of [-1, 1]) { const lp = M2(new THREE.SphereGeometry(0.2, 14, 10), bm, s * 0.2, 1.2, 0.1); lp.scale.set(1.2, 0.8, 0.55); lp.rotation.z = s * 0.3; }
+      M2(new THREE.SphereGeometry(0.09, 10, 8), plastic('#d96a94'), 0, 1.2, 0.12); return; }
+  }
+  return _aa(A, name);
+};
 </script>
 <script>
 /* ---- js/shorts-pack.js : Roblox-style short-video toolkit (part 1: core, faces) ---- */
@@ -2529,14 +2759,14 @@ function paintEye(g,cx,cy,side,p,skin,hair){
     const ix=clamp(p.eyeLookX,-1,1)*5,pr=p.pupil,irx=rx*(.62+pr*.25),iry=Math.min(ry*1.02,24*sz*(.62+pr*.22));
     const gr=g.createLinearGradient(0,-iry,0,iry);gr.addColorStop(0,shade(p.iris,.55));gr.addColorStop(.55,p.iris);gr.addColorStop(1,shade(p.iris,1.55));
     g.fillStyle=gr;g.beginPath();g.ellipse(ix,2,irx,iry,0,0,7);g.fill();
-    g.fillStyle='#120b0a';g.beginPath();g.ellipse(ix,1,irx*(.3+pr*.5),iry*(.34+pr*.5),0,0,7);g.fill();
+    {const rg=g.createRadialGradient(ix,iry*.55,1,ix,iry*.1,irx*1.1);rg.addColorStop(0,'rgba(255,255,255,.42)');rg.addColorStop(.6,'rgba(255,255,255,.06)');rg.addColorStop(1,'rgba(0,0,0,.22)');g.fillStyle=rg;g.beginPath();g.ellipse(ix,2,irx,iry,0,0,7);g.fill();}g.fillStyle='#120b0a';g.beginPath();g.ellipse(ix,1,irx*(.3+pr*.5),iry*(.34+pr*.5),0,0,7);g.fill();
     // shade under upper lid
     g.fillStyle='rgba(0,0,0,.18)';g.fillRect(-30,-ry,60,ry*.4);
     if(p.highlight){g.fillStyle='#fff';g.beginPath();g.ellipse(ix-irx*.35,-iry*.38,irx*.3,iry*.26,0,0,7);g.fill();g.beginPath();g.arc(ix+irx*.38,iry*.42,irx*.14,0,7);g.fill()}
     g.restore();
     g.strokeStyle=dark;g.lineWidth=6.5;g.beginPath();g.ellipse(0,0,rx,ry,0,Math.PI*1.04,Math.PI*1.96);g.stroke();
     g.lineWidth=2.5;g.beginPath();g.ellipse(0,0,rx,ry,0,Math.PI*.1,Math.PI*.9);g.stroke();
-    if(p.lash){g.lineWidth=5;g.beginPath();g.moveTo(rx*.92*side*-1,-ry*.35);g.lineTo(rx*1.32*side*-1,-ry*.78);g.stroke()}
+    if(p.lash){g.lineWidth=7;g.beginPath();g.moveTo(rx*.9*side*-1,-ry*.3);g.lineTo(rx*1.38*side*-1,-ry*.86);g.stroke();g.lineWidth=4;g.beginPath();g.moveTo(rx*.95*side*-1,ry*.1);g.lineTo(rx*1.3*side*-1,-ry*.18);g.stroke();g.lineWidth=2.2;g.globalAlpha=.7;g.beginPath();g.moveTo(-rx*.6,ry*.95);g.quadraticCurveTo(0,ry*1.12,rx*.6,ry*.95);g.stroke();g.globalAlpha=1}
   }
   g.restore();
 }
@@ -2575,7 +2805,7 @@ function paintMouth(g,p){
   g.restore();
 }
 S.paintFace=function(canvas,params,skin,hair){
-  const p=Object.assign({},FACE_DEFAULT,params||{}),g=canvas.getContext('2d');skin=skin||'#f3cfa6';hair=hair||'#3a2a22';
+  const p=Object.assign({},FACE_DEFAULT,params||{}),g=canvas.getContext('2d');if(p.blush<.25&&!p.gloom&&!p.vein)p.blush=.25;skin=skin||'#f3cfa6';hair=hair||'#3a2a22';
   g.clearRect(0,0,256,256);
   const ey=112+p.eyeY*10,ex=46*p.eyeSpacing;
   // blush
@@ -2856,10 +3086,10 @@ class RoundedBoxGeometry extends BoxGeometry {
 })();
 S.R6=R6K.R6;
 S.hairStyles=R6K.R6.hairs.slice();
-const HAIR_MAP=Object.assign({},R6K.HAIR_ALIAS,{spiky_tall:'spiky',zenitsu:'messy',side_part:'side',bob:'girl',twintail:'girl',ponytail:'girl',afro:'curly'});
+const HAIR_MAP=Object.assign({},R6K.HAIR_ALIAS,{spiky_tall:'spiky',zenitsu:'messy',side_part:'side',bob:'bob',twintail:'twin_tails',ponytail:'ponytail',pigtails:'twin_tails',afro:'curly'});
 S.makeHair=function(style,color,tip,seed){
   color=color||'#2a1c14';
-  if(S.hairSpecs[style]){const g=S.hairFromSpec(S.hairSpecs[style],color,tip,seed);g.scale.setScalar(HW);g.position.y=HH/2;return g}
+  if(S.hairSpecs[style]){const sp_=S.hairSpecs[style],g=S.hairFromSpec(sp_,color,tip,seed);if(sp_.base){const bg=R6K.hairGeo(HAIR_MAP[sp_.base]||sp_.base);if(bg){const bm=new T3.Mesh(bg,R6K.hairMat(color));bm.scale.setScalar(U/HW);bm.position.y=-HH/2/HW;g.add(bm)}}g.scale.setScalar(HW);g.position.y=HH/2;return g}
   const G=new T3.Group();G.name='HairRoot';let st_=HAIR_MAP[style]||style;if(!R6K.R6.hairs.includes(st_))st_='messy';
   const geo=R6K.hairGeo(st_);if(geo){const m=new T3.Mesh(geo,R6K.hairMat(color));m.scale.setScalar(U);G.add(m)}return G};
 const HW=R6K.HEAD.w*U,HH=R6K.HEAD.h*U;
@@ -2869,10 +3099,18 @@ const O=(top,topCol,pantsCol,x)=>Object.assign({top,topCol,top2:'#f1f3f5',pants:
 S.outfits={
  tee:O('tee','#e2383f','#36589a'),hoodie:O('hoodie','#f5823c','#283c6a'),jacket:O('jacket','#3aa65a','#36589a'),plaid:O('plaid','#e2383f','#283c6a'),
  track:O('track','#1fc3cf','#2a2a30',{pants:'track'}),suit:O('suit','#2b2f3a','#2a2a30',{pants:'plain',shoes:'black'}),uniform:O('uniform','#7cc9f2','#283c6a',{pants:'plain',shoes:'black'}),
- dress:O('dress','#f175ae','#f175ae'),overalls:O('overalls','#f1f3f5','#36589a'),lab:O('lab','#f1f3f5','#767c86',{pants:'plain'})
+ dress:O('dress','#f175ae','#f175ae'),overalls:O('overalls','#f1f3f5','#36589a'),lab:O('lab','#f1f3f5','#767c86',{pants:'plain'}),
+ cardigan:O('cardigan','#d9a9bb','#514b68',{pants:'jeans'}),
+ sweater:O('sweater','#b9c7b4','#4d5265',{pants:'jeans'}),
+ blouse_skirt:O('blouse','#f4d9d5','#9b6384',{pants:'skirt',shoes:'white'}),
+ coat:O('coat','#7d8da8','#353e55',{pants:'plain',shoes:'black'}),
+ varsity:O('varsity','#36527d','#30394f',{pants:'jeans'}),
+ summer_dress:O('dress','#e78fb3','#e78fb3',{pants:'skirt'}),
+ pastel_hoodie:O('hoodie','#c9b4e8','#6b7898',{pants:'plain'}),
+ denim_overalls:O('overalls','#e5e9f0','#42658d',{pants:'jeans'})
 };
 /* older preset names keep working in saved storyboards */
-const OUTFIT_ALIAS={plain_tee:'tee',school_gray:'uniform',school_navy:'uniform',school_skirt:'dress',haori_yellow:'jacket',checker_green:'plaid',hoodie_red:'hoodie',tee_blue:'tee',tee_white_shorts:'tee',gojo_white:'jacket',suit_black:'suit',pirate_red:'tee',pajamas:'track',raincoat:'hoodie',dress_pink:'dress',tracksuit:'track'};
+const OUTFIT_ALIAS={plain_tee:'tee',school_gray:'uniform',school_navy:'uniform',school_skirt:'blouse_skirt',haori_yellow:'jacket',checker_green:'plaid',hoodie_red:'hoodie',tee_blue:'tee',tee_white_shorts:'tee',gojo_white:'jacket',suit_black:'suit',pirate_red:'tee',pajamas:'track',raincoat:'hoodie',dress_pink:'summer_dress',tracksuit:'track',winter_coat:'coat'};
 const EXTRA_ACC={tie_red:'tie:#c62a35',tie_blue:'tie:#33558a',bow_red:'bowtie:#c62a35',bow_white:'bowtie:#f1f3f5',glasses:'glasses',headband:'headband',cap:'police:#d63a3a',strawhat:'hardhat:#e8c466'};
 S.outfitSpec=function(o){
   if(typeof o==='string')o=S.outfits[o]||S.outfits[OUTFIT_ALIAS[o]];
@@ -2882,6 +3120,56 @@ S.outfitSpec=function(o){
   return {top:t.pattern==='plaid'||t.pattern==='checker'?'plaid':sleeve>.6?'jacket':b.type==='skirt'?'dress':'tee',topCol:t.color||'#e2383f',top2:t.color2||'#f1f3f5',
     pants:b.type==='shorts'?'shorts':'plain',pantsCol:b.color||'#283c6a',shoes:o.shoes||'white',acc:(o.acc||[]).concat((o.extras||[]).map(e=>EXTRA_ACC[e]).filter(Boolean))}};
 S.outfitNames=()=>Object.keys(S.outfits);
+/* ===== UPGRADE: wardrobe presets, hair styles (no physics), extra expressions ===== */
+Object.assign(S.outfits, {
+ street_zip: O('jacket', '#17171b', '#26262c', { top2: '#cdbdea', pants: 'cargo', shoes: 'white', acc: ['chain'] }),
+ goth_web: O('webtee', '#141418', '#1d1d22', { pants: 'cargo', shoes: 'white', acc: ['cross', 'headphones:#1b1b20'] }),
+ star_hoodie: O('starhoodie', '#d8dbe2', '#93b3da', { pants: 'starjeans', shoes: 'white' }),
+ corset_denim: O('corset', '#f6f6f9', '#9fc2e8', { pants: 'denimshorts', shoes: 'warm_white', acc: ['flowerclip', 'cross'] }),
+ black_star: O('cropstar', '#17171b', '#202025', { pants: 'cargo', shoes: 'white', acc: ['headphones:#f2f2f5', 'hairclips', 'cross'] }),
+ pink_bow: O('bowcrop', '#f7a9c6', '#bad6ee', { pants: 'skirt', shoes: 'warm_pink', acc: ['bowhair:#f58db4'] })
+});
+const HS = S.hairSpecs;
+HS.messy_fringe_boy = { base: 'messy', scalp: false, parts: [
+ { type: 'crown', n: 10, r: .38, y: .44, len: .14, out: .2, w: .12, curl: .1, lv: .5 },
+ { type: 'fringe', n: 9, span: .42, len: .3, sweep: .12, w: .13, jit: .1 }, { type: 'sideLocks', len: .1, w: .11 } ] };
+HS.emo_fringe = { base: 'side', scalp: false, parts: [
+ { type: 'fringe', n: 11, span: .45, len: .46, sweep: -.16, w: .13, jit: .08 }, { type: 'sideLocks', len: .3, w: .12 }, { type: 'backSheet', len: .06, n: 8 } ] };
+HS.fluffy_boy = { base: 'curly', scalp: false, parts: [
+ { type: 'crown', n: 14, r: .4, y: .42, len: .14, out: .26, w: .14, curl: .2, lv: .6 }, { type: 'fringe', n: 8, span: .4, len: .26, sweep: -.1, w: .14, jit: .12 } ] };
+HS.wavy_long_bangs = { base: 'long', scalp: false, parts: [
+ { type: 'strand', pts: [[.02, .44, .35], [.1, .34, .5], [.3, .04, .54], [.42, -.26, .46]], mirror: true, w: .15 },
+ { type: 'strand', pts: [[.04, .44, .34], [.18, .36, .5], [.36, .1, .54], [.48, -.16, .44]], mirror: true, w: .14 },
+ { type: 'sideLocks', len: .75, w: .14, front: .4 },
+ ...[-.3, -.15, 0, .15, .3].map(x => ({ type: 'strand', pts: [[x, .2, -.32], [x + .07, -.1, -.52], [x - .07, -.4, -.56], [x + .06, -.7, -.5], [x, -.98, -.46]], w: .12 })) ] };
+HS.long_straight_part = { base: 'long', scalp: false, parts: [
+ { type: 'strand', pts: [[.02, .46, .33], [.14, .36, .5], [.34, .02, .54], [.46, -.38, .44]], mirror: true, w: .16 },
+ { type: 'sideLocks', len: .85, w: .14, front: .42 }, { type: 'backSheet', len: .6, n: 12 } ] };
+HS.high_bun_wisps = { base: 'bun', scalp: false, parts: [
+ { type: 'fringe', n: 9, span: .42, len: .3, sweep: .2, w: .12, jit: .1 },
+ { type: 'strand', pts: [[.46, .3, .2], [.52, .1, .3], [.5, -.1, .36], [.45, -.32, .36]], mirror: true, w: .05, th: .04 },
+ { type: 'strand', pts: [[.1, .78, -.1], [.3, .9, 0], [.44, .74, .06], [.4, .5, .1]], mirror: true, w: .06, th: .05 } ] };
+HS.bob_bangs = { base: 'bob', scalp: false, parts: [
+ { type: 'fringe', n: 10, span: .44, len: .3, sweep: 0, w: .14, jit: .05 }, { type: 'sideLocks', len: .3, w: .15, front: .34 } ] };
+HS.twin_buns = { base: 'twin_tails', scalp: false, parts: [
+ { type: 'fringe', n: 9, span: .42, len: .3, sweep: .08, w: .13 }, { type: 'sphere', r: .2, pos: [-.4, .74, -.06] }, { type: 'sphere', r: .2, pos: [.4, .74, -.06] } ] };
+['messy_fringe_boy', 'emo_fringe', 'fluffy_boy', 'wavy_long_bangs', 'long_straight_part', 'high_bun_wisps', 'bob_bangs', 'twin_buns'].forEach(n => { if (!S.hairStyles.includes(n)) S.hairStyles.push(n); });
+const PX = S.faceDefault, EP = o => Object.assign({}, PX, o);
+Object.assign(S.expressions, {
+ shy: EP({ curve: .25, mouthStyle: 'wave', blush: 1, sweat: true, eyeLookX: -.9, browTilt: .5, eyeSize: .95 }),
+ pout: EP({ curve: -.45, mouthStyle: 'smile', blush: .5, browTilt: .3, eyeOpen: .85, width: .6 }),
+ kiss: EP({ eyeStyle: 'closed', mouthStyle: 'o', open: .05, blush: .7, browY: .15 }),
+ uwu: EP({ eyeStyle: 'happyArc', mouthStyle: 'cat', blush: .8, browY: .2 }),
+ proud: EP({ eyeStyle: 'closed', curve: .6, blush: .4, browY: .2 }),
+ yawn: EP({ eyeStyle: 'closed', mouthStyle: 'o', open: 1, browY: -.1 }),
+ teary: EP({ eyeStyle: 'sparkle', curve: -.2, tear: .6, blush: .5, browTilt: .8 }),
+ starry: EP({ eyeStyle: 'sparkle', curve: .75, open: .4, blush: .6, browY: .35 }),
+ annoyed: EP({ eyeOpen: .55, mouthStyle: 'line', browTilt: -.5, browY: -.15, pupil: .4 }),
+ nervous: EP({ curve: -.1, mouthStyle: 'wave', sweat: true, browTilt: .7, browY: .25, eyeSize: 1.08 }),
+ cutesmile: EP({ eyeStyle: 'happyArc', curve: .6, open: .15, blush: .6, browY: .2 }),
+ serious: EP({ eyeOpen: .85, mouthStyle: 'line', browTilt: -.3, pupil: .5 })
+});
+
 
 /* ---------- avatar ---------- */
 const RB=S.roundedBox;
@@ -2897,18 +3185,25 @@ function painted(key,skin,w,h,draw){
   return bodyMats[k]=new T3.MeshStandardMaterial({map:t,roughness:.75,metalness:0})}
 function bmesh(parent,name,geo,mat,x,y,z){const m=new T3.Mesh(geo,mat);m.name=name;m.position.set(x,y,z);m.scale.setScalar(U);m.castShadow=m.receiveShadow=true;parent.add(m);return m}
 S.avatar=function(r){
-  r=Object.assign({name:'Kid',skin:'peach',expr:'smile',blink:true,hair:{style:'messy',color:'#2a1c14'},outfit:'tee',scale:1,eyes:'#4a3426'},r||{});
+  r=Object.assign({name:'Kid',gender:'male',skin:'peach',expr:'smile',blink:true,hair:null,outfit:'tee',scale:1,eyes:'#4a3426'},r||{});
+  r.gender=r.gender==='female'?'female':'male';
+  r.hair=Object.assign({style:r.gender==='female'?'long':'messy',color:r.gender==='female'?'#5a352d':'#2a1c14',tip:r.gender==='female'?'#9a6250':'#4a3a2e'},r.hair||{});
   delete r.proportion;
-  const d=DIM,blank=new T3.MeshStandardMaterial({color:S.skins[r.skin]||r.skin,roughness:.75});
-  const root=new T3.Group();root.name=r.name;root.scale.setScalar(.79*r.scale);
-  const hips=part(root,'Hips',0,d.legH,0);
+  const female=r.gender==='female';
+  const d=female?Object.assign({},DIM,{legW:DIM.legW*1.02,torsoW:DIM.torsoW*.91,armW:DIM.armW*.9}):DIM;
+  const blank=new T3.MeshStandardMaterial({color:S.skins[r.skin]||r.skin,roughness:.75});
+  const root=new T3.Group();root.name=r.name;root.scale.setScalar(.79*r.scale);root.userData.avatarDims=d;
+  const hips=part(root,'Hips',0,d.legH,0);if(female)hips.scale.x=1.035;
   [['LegL',1],['LegR',-1]].forEach(([n,s])=>{const p=part(hips,n,s*d.legW*.5,0,0);const m=bmesh(p,'LegMesh',R6K.atlasGeo(1,2,1,.07),blank,0,-d.legH/2,0);if(s>0)m.scale.x=-U});
-  const torso=part(hips,'Torso',0,0,0);bmesh(torso,'TorsoMesh',R6K.atlasGeo(2,2,1,.1),blank,0,d.torsoH/2,0);
-  [['ArmL',1],['ArmR',-1]].forEach(([n,s])=>{const p=part(torso,n,s*(d.torsoW+d.armW)/2,d.torsoH*.75,0);const m=bmesh(p,'ArmMesh',R6K.atlasGeo(1,2,1,.07),blank,0,-d.armL/4,0);if(s>0)m.scale.x=-U});
-  const neck=part(torso,'Head',0,d.torsoH,0);bmesh(neck,'HeadMesh',R6K.headGeo,blank,0,HH/2,0);
+  const torso=part(hips,'Torso',0,0,0);
+  let torsoGeo=R6K.atlasGeo(2,2,1,.1);
+  if(female){torsoGeo=torsoGeo.clone();const vp=torsoGeo.attributes.position;for(let i=0;i<vp.count;i++){const y=vp.getY(i),waist=.86+.14*Math.min(1,Math.abs(y)*1.15)+.035*Math.max(0,-y);vp.setX(i,vp.getX(i)*waist)}vp.needsUpdate=true;torsoGeo.computeVertexNormals()}
+  bmesh(torso,'TorsoMesh',torsoGeo,blank,0,d.torsoH/2,0);
+  [['ArmL',1],['ArmR',-1]].forEach(([n,s])=>{const p=part(torso,n,s*(d.torsoW+d.armW)/2,d.torsoH*.75,0);const m=bmesh(p,'ArmMesh',R6K.atlasGeo(1,2,1,.07),blank,0,-d.armL/4,0);if(female)m.scale.x*=.91;if(s>0)m.scale.x=-m.scale.x});
+  const neck=part(torso,'Head',0,d.torsoH,0);let headGeo=R6K.headGeo;if(female){headGeo=R6K.headGeo.clone();headGeo.scale(.96,1.015,.98);headGeo.computeVertexNormals()}bmesh(neck,'HeadMesh',headGeo,blank,0,HH/2,0);
   const hc=part(neck,'HeadC',0,HH/2,0);
   const cv=S.newFaceCanvas(),tex=new T3.CanvasTexture(cv);if(T3.sRGBEncoding)tex.encoding=T3.sRGBEncoding;tex.anisotropy=4;
-  const fp=new T3.Mesh(new T3.PlaneGeometry(.57,.57),new T3.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,toneMapped:false}));fp.name='Face';fp.position.set(0,-.012,R6K.HEAD.d*U/2+.004);fp.renderOrder=2;hc.add(fp);
+  const fp=new T3.Mesh(new T3.PlaneGeometry(female?.545:.57,.57),new T3.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,toneMapped:false}));fp.name='Face';fp.position.set(0,-.012,R6K.HEAD.d*U/2+.004);fp.renderOrder=2;hc.add(fp);
   const hairG=part(hc,'HairSlot',0,-HH/2,0);
   root.userData.avatar=r;root.userData.faceTrack=[];
   S._canvas.set(root,{cv,tex});
@@ -2937,8 +3232,9 @@ S.dress=function(av,outfit){
   const torso=P(av,'Torso'),hc=P(av,'HeadC');
   [torso,hc].forEach(p=>p.children.filter(c=>c.name==='Acc').forEach(c=>p.remove(c)));
   const head=new T3.Group(),chest=new T3.Group();head.name=chest.name='Acc';
-  head.scale.setScalar(U);head.position.y=-HH/2;chest.scale.setScalar(U);chest.position.y=DIM.torsoH/2;hc.add(head);torso.add(chest);
+  head.scale.setScalar(U);head.position.y=-HH/2;chest.scale.setScalar(U);chest.position.y=(av.userData.avatarDims||DIM).torsoH/2;hc.add(head);torso.add(chest);
   (o.acc||[]).forEach(a=>R6K.addAcc({head,torso:chest,spec:{eyeY:0}},a));
+  const baggy=['cargo','starjeans'].includes(pants);av.traverse(m=>{if(m.name==='LegMesh'){if(m.userData.bx==null)m.userData.bx=m.scale.x;m.scale.x=m.userData.bx*(baggy?1.13:1);m.scale.z=U*(baggy?1.13:1)}});
   bake(av);
   return av};
 
@@ -3121,43 +3417,10 @@ function B(g,w,h,d,c,x,y,z,r){const m=new T3.Mesh(S.roundedBox(w,h,d,Math.min(r=
 function plane(g,w,h,c,x,y,z,ry,rx){const m=new T3.Mesh(new T3.PlaneGeometry(w,h),M(c));m.position.set(x,y,z);m.rotation.y=ry||0;m.rotation.x=rx||0;m.receiveShadow=true;g.add(m);return m}
 function tree(g,x,z,s){s=s||1;const t=new T3.Mesh(new T3.CylinderGeometry(.14,.2,1.1,7),M('#8a6a48'));t.position.set(x,.55*s,z);t.scale.setScalar(s);t.castShadow=true;g.add(t);for(let i=0;i<3;i++){const c=new T3.Mesh(new T3.ConeGeometry((1.3-i*.3)*s,1.5*s,8),M(i%2?'#5fa070':'#4f9060'));c.position.set(x,(1.5+i*.85)*s,z);c.castShadow=true;g.add(c)}}
 function house(g,x,z,col,w,ry){w=w||5;const h=new T3.Group();B(h,w,3,4,col,0,1.5,0,.1);const roof=new T3.Mesh(new T3.ConeGeometry(w*.78,1.6,4),M('#a8554a'));roof.rotation.y=Math.PI/4;roof.position.y=3.8;roof.castShadow=true;h.add(roof);B(h,.9,1.8,.1,'#7a5a3a',0,.9,2.02,.03);[-1.4,1.4].forEach(wx=>B(h,.9,1,.1,'#a9d4ee',wx,1.8,2.02,.03));h.position.set(x,0,z);h.rotation.y=ry||0;g.add(h)}
-const SETS={
- playground(g){g.userData.ground='#e9dfc6';
-  [[-9,-4,6,26],[10,-4,6,26],[0,-17,44,10]].forEach(a=>B(g,a[2],.05,a[3],'#b2cf94',a[0],.025,a[1],.02));
-  const dome=(x,z)=>{const m=new T3.Mesh(new T3.SphereGeometry(2.3,10,6,0,Math.PI*2,0,Math.PI/2),new T3.MeshStandardMaterial({color:'#d9514a',wireframe:true}));m.position.set(x,0,z);g.add(m)};dome(-6,-7);dome(6.5,-9);
-  B(g,4.2,.35,3.2,'#a8764a',3.8,.18,-2.5);B(g,3.8,.4,2.8,'#f2e3bc',3.8,.2,-2.5);
-  [-1.6,1.6].forEach(x=>B(g,.2,3.2,.2,'#c9453f',-3+x,1.6,-10));B(g,3.6,.2,.2,'#c9453f',-3,3.2,-10);B(g,1.6,.1,.3,'#3a6ea8',-3.6,1.2,-10);
-  B(g,2.6,.2,1,'#8a6a48',-5.5,.55,2);B(g,2.6,.8,.2,'#8a6a48',-5.5,.9,1.6);
-  tree(g,-12,-9,1.5);tree(g,12,-13,1.7);tree(g,-13,-16,1.9);tree(g,13,-3,1.4);house(g,-4,-22,'#e5d2ae',7);house(g,8,-22,'#b6d9cf',6);
-  g.userData.anchors={center:[0,0,0],crowd:[0,0,-4],sandbox:[3.8,0,-2],far:[0,0,-12]}},
- classroom(g){g.userData.ground='#cdd3dd';
-  B(g,16,.2,16,'#c3c9d6',0,-.1,-2,0);B(g,16,5,.3,'#f1ebdc',0,2.5,-9,0);B(g,.3,5,16,'#f1ebdc',-8,2.5,-2,0);B(g,.3,5,16,'#f1ebdc',8,2.5,-2,0);B(g,16,.3,16,'#f6f3ea',0,5.1,-2,0);B(g,16,5,.3,'#f1ebdc',0,2.5,7,0);
-  B(g,5.6,2.2,.1,'#f8fbff',0,2.9,-8.8,.03);B(g,5.8,.15,.15,'#9aa4b4',0,1.75,-8.75,.02);[-1,1].forEach(s=>{B(g,.12,2.2,5,'#a9d4ee',s*7.8,2.8,-2,.02);B(g,.14,.12,5.2,'#e9e4d8',s*7.78,1.7,-2,.01)});
-  for(let r=0;r<3;r++)for(let c=0;c<4;c++){const x=-4.5+c*3,z=-5+r*2.9;B(g,1.7,.14,1.1,'#f1e2a8',x,1.2,z,.05);B(g,.12,1.15,.12,'#8a8a96',x-.7,.6,z-.4,.02);B(g,.12,1.15,.12,'#8a8a96',x+.7,.6,z-.4,.02);B(g,.9,.12,.8,'#e8503a',x,.75,z+.9,.05)}
-  [[-4,4.9,-3],[0,4.9,-3],[4,4.9,-3],[-4,4.9,3],[4,4.9,3]].forEach(a=>B(g,2.2,.08,.8,'#ffffff',a[0],a[1],a[2],.02));
-  g.userData.anchors={front:[0,0,-6.8],desk1:[-4.5,0,-4.1],desk2:[-1.5,0,-4.1],center:[0,0,0],back:[0,0,4]}},
- hallway(g){g.userData.ground='#d9dbe2';
-  B(g,9,.2,40,'#d6d8de',0,-.1,-8,0);B(g,9,.3,40,'#f1ede4',0,5.2,-8,0);[-1,1].forEach(s=>{B(g,.3,5.2,40,'#efe9d9',s*4.5,2.6,-8,0);for(let i=0;i<14;i++)B(g,.5,3.1,1.2,i%2?'#c9453f':'#d24a44',s*4.2,1.65,-26+i*2.7,.04)});
-  B(g,9,5.2,.3,'#efe9d9',0,2.6,-27,0);for(let i=0;i<8;i++)B(g,2.4,.08,.7,'#ffffff',0,5.0,-24+i*5,.02);
-  B(g,3,2,.1,'#1f3a6e',0,3,-26.8,.05);g.userData.anchors={mid:[0,0,0],far:[0,0,-14],near:[0,0,6]}},
- street(g){g.userData.ground='#b9d0a0';
-  B(g,9,.06,60,'#6f747d',0,.03,-10,0);[-.12,.12].forEach(x=>B(g,.1,.07,60,'#e8c43a',x,.06,-10,.01));[-1,1].forEach(s=>{B(g,3.2,.14,60,'#d9d6cc',s*6.1,.07,-10,.02);house(g,s*13,-4,s>0?'#cfe3d9':'#e8dcc0',6,-s*Math.PI/2);house(g,s*13,-14,s>0?'#e8d0c6':'#c9dbe8',6,-s*Math.PI/2)});
-  tree(g,-9,2,1.3);tree(g,9,-7,1.5);B(g,.1,2.4,.1,'#888',4.4,1.2,3,.02);{const sg=new T3.Mesh(new T3.CylinderGeometry(.5,.5,.06,8),M('#d63a3a'));sg.rotation.x=Math.PI/2;sg.position.set(4.4,2.5,3);g.add(sg)}
-  B(g,2,.8,4,'#c64a4a',-1.8,.7,-6,.2);B(g,1.8,.6,2,'#a8d4ee',-1.8,1.3,-6.2,.15);g.userData.anchors={sidewalk:[6.1,0,0],road:[0,0,0],bench:[-6,0,3],far:[0,0,-14]}},
- bedroom(g){g.userData.ground='#8f8fa3';
-  B(g,10,.2,10,'#6f7388',0,-.1,0,0);B(g,10,4.4,.3,'#d7d3e2',0,2.2,-5,0);B(g,.3,4.4,10,'#cfcbdc',-5,2.2,0,0);B(g,.3,4.4,10,'#cfcbdc',5,2.2,0,0);
-  B(g,3.4,.7,4.6,'#4a4f7a',-2.6,.55,-2.4,.12);B(g,3.4,.9,.3,'#393d60',-2.6,1.2,-4.75,.1);B(g,2.6,.25,1,'#f2f2f6',-2.6,1.05,-3.9,.1);
-  B(g,3,.12,1.3,'#8a6a48',3,1.3,-4.2,.04);B(g,.12,1.3,.12,'#6a5238',1.6,.65,-3.7,.02);B(g,.12,1.3,.12,'#6a5238',4.4,.65,-3.7,.02);B(g,1.4,.9,.1,'#20232e',3,2.05,-4.5,.04);B(g,1.3,.8,.02,'#4a8fd9',3,2.05,-4.44,.01);
-  B(g,1.5,2,.05,'#c63a5a',-3.4,3,-4.82,.02);B(g,1.4,1.9,.05,'#2a3a6e',-1.6,3,-4.82,.02);B(g,.12,2,3,'#a9d4ee',4.8,2.8,1.2,.03);
-  g.userData.anchors={bed:[-2.6,0,-1],desk:[3,0,-2.8],center:[0,0,1]}},
- cafeteria(g){g.userData.ground='#c7ccd8';
-  B(g,22,.2,18,'#c7ccd8',0,-.1,-2,0);B(g,22,5,.3,'#efe9d9',0,2.5,-11,0);B(g,.3,5,18,'#efe9d9',-11,2.5,-2,0);B(g,.3,5,18,'#efe9d9',11,2.5,-2,0);B(g,22,.3,18,'#f6f3ea',0,5.1,-2,0);
-  for(let r=0;r<3;r++)[-5,0,5].forEach(x=>{const z=-7+r*4.5;B(g,4.2,.14,1.3,'#9a6a3f',x,1.2,z,.04);B(g,.14,1.15,1.1,'#7a5230',x-1.8,.6,z,.02);B(g,.14,1.15,1.1,'#7a5230',x+1.8,.6,z,.02);B(g,4.2,.1,.5,'#c9453f',x,.7,z+1.1,.03);B(g,4.2,.1,.5,'#c9453f',x,.7,z-1.1,.03)});
-  B(g,22,.4,.1,'#111',0,3.6,-10.8,.02);g.userData.anchors={center:[0,0,-2],table:[0,0,-5.5],near:[0,0,3]}}
-};
+const SETS={stage(g){g.userData.ground='#e8e4ee';g.userData.anchors={center:[0,0,0],near:[0,0,3]}}};
 S.setNames=Object.keys(SETS);
 S.buildSet=function(name,origin){
-  const f=SETS[name];if(!f)throw new Error('Unknown set "'+name+'". Sets: '+S.setNames.join(', '));
+  const f=SETS[name]||SETS.stage;
   const g=new T3.Group();g.name='Set: '+name;g.userData.shortsOwned=1;g.userData.setName=name;f(g);if(origin)g.position.set(origin[0]||0,origin[1]||0,origin[2]||0);scene.add(g);
   g.userData.indoor=['classroom','hallway','bedroom','cafeteria'].includes(name);return g};
 
@@ -3466,32 +3729,57 @@ const dir=sec('Shorts Director · one-click video',`
 <div class="hint">Describe the whole video as a storyboard (cast, shots, captions, expressions, bubbles). One click builds the scene, cameras, cuts, captions and animation. Your AI can do the same with the <b>direct_video</b> tool.</div>
 <textarea id="shStory" class="shta" spellcheck="false"></textarea>
 <div class="f"><button id="shEx">Load example</button><button id="shBuild" class="wide">🎬 Build video</button></div>
-<div class="f"><span>Look</span><select id="shLook">${opt(Object.keys(S.looks))}</select><button id="shLookGo">Apply</button></div>
-<div class="f"><span>Set</span><select id="shSet">${opt(S.setNames)}</select><button id="shSetGo">Add</button></div>
 <div class="f"><span>Crowd</span><input id="shCrowdN" type="number" class="tiny" value="8"><button id="shCrowdGo">Add crowd</button></div>
 <div id="shOut" class="hint"></div>`);
 $q('#shStory').value=JSON.stringify(EX,null,1);
 $q('#shEx').onclick=()=>{$q('#shStory').value=JSON.stringify(EX,null,1)};
 $q('#shBuild').onclick=()=>{try{const r=S.direct(JSON.parse($q('#shStory').value));$q('#shOut').textContent='Built '+r.frames+' frames ('+r.seconds+'s), '+r.shots.length+' shots.'+(r.warnings.length?' Warnings: '+r.warnings.join('; '):'');}catch(e){$q('#shOut').textContent='Error: '+e.message}};
-$q('#shLookGo').onclick=()=>S.look($q('#shLook').value);
-$q('#shSetGo').onclick=()=>{S.buildSet($q('#shSet').value);rebuild();ol()};
 $q('#shCrowdGo').onclick=()=>{S.crowdRecipes(+$q('#shCrowdN').value||8,Date.now()%1000).forEach((r,i)=>{r.name='Crowd'+(i+1)+'_'+(Date.now()%1000);S.spawn(r,[-6+Math.random()*12,0,-8+Math.random()*5,(Math.random()-.5)])});rebuild();ol()};
 
 /* ---------- Avatar Studio ---------- */
-sec('Avatar Studio · skin, hair, outfit',`
+const TOPS=['tee','hoodie','jacket','plaid','track','suit','uniform','dress','overalls','lab','cardigan','sweater','blouse','coat','varsity','webtee','starhoodie','corset','cropstar','bowcrop'];
+const PANTS=['jeans','plain','shorts','skirt','track','cargo','starjeans','denimshorts'];
+const SHOESL=['white','black','red','brown','warm_white','warm_pink'];
+const ACC=['glasses','sunglasses','headband','police','hardhat','tophat','crown','goggles','tie','bowtie','chain','sash','bow','flower','earrings','hairclip','scarf','backpack','headphones:#f2f2f5','headphones:#1b1b20','flowerclip:#ffffff','hairclips','cross','bowhair:#f58db4'];
+const ACCN=a=>a==='headphones:#f2f2f5'?'headphones (white)':a==='headphones:#1b1b20'?'headphones (black)':a==='flowerclip:#ffffff'?'flower clip':a==='bowhair:#f58db4'?'hair bow':a==='hairclips'?'hair clips':a==='cross'?'cross necklace':a;
+sec('Avatar Studio · male / female character creator',`
+<div class="f"><span>Character type</span><select id="avGender"><option value="male">Male</option><option value="female">Female</option></select><span class="hint">Choose before creating. Body proportions, face fit, hair and wardrobe presets update together.</span></div>
 <div class="f"><span>Name</span><input id="avName" value="Kid"></div>
 <div class="f"><span>Skin</span><select id="avSkin">${opt(Object.keys(S.skins))}</select><input id="avSkinC" type="color" value="#f3cfa6" title="custom skin"></div>
 <div class="f"><span>Hair</span><select id="avHair">${opt(S.hairStyles)}</select><input id="avHairC" type="color" value="#2a1c14"><input id="avHairT" type="color" value="#4a3a2e" title="tip colour"></div>
-<div class="f"><span>Outfit</span><select id="avOutfit">${opt(S.outfitNames())}</select></div>
-<div class="f"><span>Extra</span><select id="avExtra"><option value="">+ accessory</option>${opt(['glasses','sunglasses','headband','police','hardhat','tophat','crown','goggles','tie','bowtie','chain','sash'])}</select></div>
+<div class="f"><span>Face expression</span><select id="avExpr">${opt(S.expressionNames())}</select></div>
+<div class="f"><span>Outfit preset</span><select id="avOutfit">${opt(S.outfitNames())}</select><button id="avRand">🎲 Random look</button></div>
+<div class="f"><span>Top</span><select id="avTop">${opt(TOPS)}</select><input id="avTopC" type="color" value="#e2383f" title="top colour"><input id="avTop2C" type="color" value="#f1f3f5" title="inner / second colour"></div>
+<div class="f"><span>Bottom</span><select id="avPants">${opt(PANTS)}</select><input id="avPantsC" type="color" value="#36589a" title="bottom colour"></div>
+<div class="f"><span>Shoes / socks</span><select id="avShoes">${opt(SHOESL)}</select></div>
+<div class="f"><span>Accessories</span><select id="avAcc" multiple size="6" style="flex:1">${ACC.map(a=>'<option value="'+a+'">'+ACCN(a)+'</option>').join('')}</select></div>
+<div class="hint">Hold Ctrl / Cmd (or long-press on touch) to pick several.</div>
 <div class="f"><button id="avSpawn" class="wide">+ Spawn avatar</button><button id="avApply" class="wide">Restyle selected</button></div>
 <div class="f"><span>Pose</span><select id="avPose">${opt(S.poseNames())}</select><button id="avPoseGo">Key at playhead</button></div>
 <div class="f"><span>Action</span><select id="avAct">${opt(['walk','run','talk','wave','laugh','shake','nod','headshake','jump','breathe'])}</select><input id="avActN" type="number" class="tiny" value="48" title="frames"><button id="avActGo">Key</button></div>
 <div class="f"><span>Bubble</span><select id="avBub">${opt(['fire','water','mic','mic_off','heart','question','exclaim','sparkle','skull','money','zzz','sun','music'])}</select><button id="avBubGo">Add at playhead</button></div>`);
-const recipe=()=>{const sk=$q('#avSkin').value;const o={name:$q('#avName').value||'Kid',skin:S.skins[sk]?sk:sk,hair:{style:$q('#avHair').value,color:$q('#avHairC').value,tip:$q('#avHairT').value},outfit:$q('#avOutfit').value};
-  const x=$q('#avExtra').value;if(x){const b=JSON.parse(JSON.stringify(S.outfitSpec(o.outfit)));b.acc=b.acc.concat([x]);o.outfit=b}return o};
+const recipe=()=>{const sk=$q('#avSkin').value,gender=$q('#avGender').value,acc=[...$q('#avAcc').selectedOptions].map(o=>o.value);
+  return {name:$q('#avName').value||'Kid',gender,skin:sk,hair:{style:$q('#avHair').value,color:$q('#avHairC').value,tip:$q('#avHairT').value},expr:$q('#avExpr').value,
+   outfit:{top:$q('#avTop').value,topCol:$q('#avTopC').value,top2:$q('#avTop2C').value,pants:$q('#avPants').value,pantsCol:$q('#avPantsC').value,shoes:$q('#avShoes').value,acc}}};
+$q('#avExpr').value=S.expressionNames().includes('smile')?'smile':S.expressionNames()[0];
+const MALE_HAIR=['messy_fringe_boy','emo_fringe','fluffy_boy','messy','spiky','curly','side','buzz','bald'];
+const FEMALE_HAIR=['wavy_long_bangs','long_straight_part','high_bun_wisps','bob_bangs','twin_buns','long','bob','ponytail','twin_tails','braids','bun','curly'];
+const MALE_OUT=['street_zip','goth_web','star_hoodie','hoodie','jacket','tee','varsity','track'],FEMALE_OUT=['corset_denim','black_star','pink_bow','cardigan','summer_dress','blouse_skirt','pastel_hoodie','denim_overalls'];
+const loadPreset=n=>{const o=S.outfitSpec(n);$q('#avTop').value=TOPS.includes(o.top)?o.top:'tee';$q('#avTopC').value=o.topCol;$q('#avTop2C').value=o.top2||'#f1f3f5';$q('#avPants').value=PANTS.includes(o.pants)?o.pants:'jeans';$q('#avPantsC').value=o.pantsCol;$q('#avShoes').value=SHOESL.includes(o.shoes)?o.shoes:'white';[...$q('#avAcc').options].forEach(op=>op.selected=(o.acc||[]).includes(op.value))};
+$q('#avOutfit').onchange=()=>loadPreset($q('#avOutfit').value);
+function setAvatarGender(gender,resetStyle=true){
+  const female=gender==='female',list=female?FEMALE_HAIR:MALE_HAIR,el=$q('#avHair'),old=el.value;
+  el.innerHTML=opt(list);el.value=resetStyle?list[0]:(list.includes(old)?old:list[0]);
+  if(resetStyle||!list.includes(old)){$q('#avHairC').value=female?'#4a2c25':'#2a1c14';$q('#avHairT').value=female?'#8a5a4a':'#4a3a2e';$q('#avOutfit').value=female?'corset_denim':'street_zip';loadPreset($q('#avOutfit').value)}
+}
+$q('#avRand').onclick=()=>{const r=a=>a[Math.floor(Math.random()*a.length)],f=$q('#avGender').value==='female',hx=()=>'#'+[0,0,0].map(()=>Math.floor(40+Math.random()*180).toString(16).padStart(2,'0')).join('');
+  $q('#avHair').value=r(f?FEMALE_HAIR:MALE_HAIR);$q('#avHairC').value=r(['#2a1c14','#4a2c25','#1a1a1e','#e8c98a','#b5532f','#d9a066','#f0e6d8','#6b3fa0']);$q('#avHairT').value=hx();
+  $q('#avSkin').value=r(['peach','light','tan','brown','pale']);$q('#avExpr').value=r(['smile','happy','cutesmile','uwu','shy','smug','wink','sparkle']);
+  $q('#avOutfit').value=r(f?FEMALE_OUT:MALE_OUT);loadPreset($q('#avOutfit').value)};
+$q('#avGender').onchange=()=>setAvatarGender($q('#avGender').value,true);
+setAvatarGender('male',true);
 $q('#avSpawn').onclick=()=>{const a=S.spawn(recipe(),[0,0,0]);rebuild();ol();select(a)};
-$q('#avApply').onclick=()=>{const a=need();if(!a)return;const r=recipe();a.userData.avatar.skin=r.skin;S.setHair(a,r.hair);S.dress(a,r.outfit);rebuild();ol()};
+$q('#avApply').onclick=()=>{const a=need();if(!a)return;const r=recipe();if(r.gender!==a.userData.avatar.gender){st('Gender and body proportions are set when an avatar is created. Spawn a new avatar to use the other body type.');return}a.userData.avatar.skin=r.skin;S.setHair(a,r.hair);S.dress(a,r.outfit);S.paint(a,r.expr);rebuild();ol()};
 $q('#avPoseGo').onclick=()=>{const a=need();if(a)S.setPose(a,$q('#avPose').value,Math.round(frame))};
 $q('#avActGo').onclick=()=>{const a=need();if(a)S.act(a,$q('#avAct').value,Math.round(frame),Math.round(frame)+(+$q('#avActN').value||48))};
 $q('#avBubGo').onclick=()=>{const a=need();if(a)S.bubble(a,$q('#avBub').value,Math.round(frame))};
@@ -3744,7 +4032,6 @@ tool('add_caption','Add a subtitle/caption at the bottom of a camera view betwee
 tool('color_grade','Apply a look: '+K.gradePresets.join(', ')+'. Individual values: set_property on target "film".',{name:S('Grade name')},['name'],async a=>ok({grade:K.grade(a.name)}));
 
 // world building
-tool('lighting_preset','Set time of day / lighting mood (sky colour, sun, fog, exposure): '+K.lightingPresets.join(', '),{name:S('Preset')},['name'],async a=>{K.lighting(a.name);refresh();return ok({preset:a.name})});
 tool('three_point_lights','Add key/fill/rim lights.',{},[],async()=>ok({msg:K.threePoint()}));
 tool('add_prop','Add a ready-made prop: '+K.propTypes.join(', ')+'. Options: position, rotation_y (deg), scale, color, name; building: width,height,depth; road: length,width; fence: count.',{type:S('Prop type'),name:S(''),position:V3(''),rotation_y:Nm('degrees'),scale:Nm(''),color:S(''),width:Nm(''),height:Nm(''),depth:Nm(''),length:Nm(''),count:Nm('')},['type'],async a=>{const g=K.addProp(a.type,a);refresh();return ok(info(g))});
 tool('scatter_props','Scatter many copies of a prop (trees, rocks, buildings) randomly in a circle.',{type:S('Prop type'),count:Nm('Default 10, max 200'),radius:Nm('Default 15'),center:V3(''),min_scale:Nm(''),max_scale:Nm('')},['type'],async a=>ok({created:K.scatter(a.type,a).length}));
@@ -3833,8 +4120,9 @@ tool('shorts_help','Read this for the fast path to make Roblox-style short video
 tool('direct_video','BUILD A WHOLE SHORT VIDEO IN ONE CALL from a storyboard (cast, crowd, shots with cameras, captions, expressions, poses, bubbles). See shorts_help for the schema. Returns frame ranges per shot.',{storyboard:{type:'object',description:'Storyboard JSON (see shorts_help)'}},['storyboard'],async a=>{
   await SH.lib.ready;let sb=a.storyboard;if(typeof sb==='string')sb=JSON.parse(sb);const r=SH.direct(sb);touch();return ok(r)});
 const avOf=ref=>{const o=find(ref);let x=o;while(x&&!(x.userData&&x.userData.avatar))x=x.parent;if(!x)fail('"'+ref+'" is not an avatar');return x};
-tool('spawn_avatar','Create a styled Roblox-style avatar (R6 body, face expression, hair, outfit).',{name:S('Name / id'),skin:S('Skin name or #hex'),hair_style:S(SH.hairStyles.join('|')),hair_color:S('#hex'),hair_tip:S('#hex tip colour (gradient)'),outfit:S(SH.outfitNames().join('|')),expression:S('Expression name'),scale:Nm('Default 1'),position:V3('x,y,z'),rotation_y_deg:Nm('')},['name'],async a=>{
-  const r={name:a.name,skin:a.skin||'peach',hair:{style:a.hair_style||'spiky',color:a.hair_color||'#2a1c14',tip:a.hair_tip},outfit:a.outfit||'tee',expr:a.expression||'smile',scale:a.scale||1};
+tool('spawn_avatar','Create a styled Roblox-style avatar (choose male or female body, face expression, hair, outfit).',{name:S('Name / id'),gender:S('male|female (default male)'),skin:S('Skin name or #hex'),hair_style:S(SH.hairStyles.join('|')),hair_color:S('#hex'),hair_tip:S('#hex tip colour (gradient)'),outfit:S(SH.outfitNames().join('|')),expression:S('Expression name'),scale:Nm('Default 1'),position:V3('x,y,z'),rotation_y_deg:Nm('')},['name'],async a=>{
+  const gender=a.gender==='female'?'female':'male';
+  const r={name:a.name,gender,skin:a.skin||'peach',hair:{style:a.hair_style||(gender==='female'?'long':'spiky'),color:a.hair_color||(gender==='female'?'#5a352d':'#2a1c14'),tip:a.hair_tip},outfit:a.outfit||(gender==='female'?'cardigan':'tee'),expr:a.expression||'smile',scale:a.scale||1};
   const av=SH.spawn(r,a.position?[a.position[0],a.position[1],a.position[2],(a.rotation_y_deg||0)*D]:null);rebuild();ol();touch();return ok(info(av))});
 tool('style_avatar','Change an existing avatar\'s hair / outfit / skin without losing its animation.',{avatar:OBJ,hair_style:S(''),hair_color:S(''),hair_tip:S(''),outfit:S(''),skin:S('')},['avatar'],async a=>{
   const av=avOf(a.avatar),r=av.userData.avatar;if(a.skin){r.skin=a.skin}if(a.hair_style||a.hair_color||a.hair_tip)SH.setHair(av,{style:a.hair_style||r.hair.style,color:a.hair_color||r.hair.color,tip:a.hair_tip||r.hair.tip});else if(a.skin)SH.paint(av,SH._cur.get(av)||r.expr);
@@ -3845,8 +4133,6 @@ tool('pose_avatar','Key a pose and/or an action on an avatar. pose = a pose name
   const av=avOf(a.avatar);if(a.pose)SH.setPose(av,a.pose,a.frame!=null?a.frame:frame);const s=a.start!=null?a.start:frame,e=a.end!=null?a.end:s+48;if(a.move_to)SH.moveTo(av,a.move_to[0],a.move_to[1],s,e);else if(a.action)SH.act(av,a.action,s,e);touch();return ok({avatar:av.name})});
 tool('thought_bubble','Show/hide a thought bubble or floating icon over an avatar at a frame. icon: avatar:<id>[:expr], fire, water, mic, heart, question, exclaim, sparkle, skull, money, zzz, sun, music, text:<x>; icon null hides.',{avatar:OBJ,icon:S('Icon (omit to hide)'),frame:Nm(''),size:Nm('Default 1.35')},['avatar'],async a=>{
   const av=avOf(a.avatar);SH.bubble(av,a.icon||null,a.frame!=null?a.frame:frame,{size:a.size});touch();return ok({avatar:av.name,track:(av.userData.bubbleTrack||[]).length})});
-tool('build_set','Add a location: '+SH.setNames.join(', ')+'. Sets overlap at the origin; use showRanges via direct_video or hide/show manually.',{name:S('Set name')},['name'],async a=>{const g=SH.buildSet(a.name);rebuild();ol();touch();return ok({set:g.name,anchors:g.userData.anchors})});
-tool('apply_look','Lighting + colour look: '+Object.keys(SH.looks).join(', ')+'.',{name:S('Look')},['name'],async a=>{SH.look(a.name);touch();return ok({look:a.name})});
 tool('add_shot','Add one camera shot with a push-in and cut to it. type close|medium|full|wide|low|high|bubble|two|ots; target = avatar name(s).',{type:S(''),target:{type:'array',items:{type:'string'},description:'Avatar names'},start:Nm(''),end:Nm(''),push:Nm('Dolly-in fraction (0.1)'),az:Nm('Azimuth degrees'),dist:Nm(''),shake:Nm('0-3'),caption:S('Caption for this shot')},['start','end'],async a=>{
   const m={};SH.avatars().forEach(v=>m[v.name]=v);const cam=SH.shot({type:a.type||'medium',target:a.target||[],push:a.push,az:a.az,dist:a.dist,shake:a.shake},a.start,a.end,m);if(a.caption)SH.caption(a.caption,cam,a.start,a.end);rebuild();ol();go(frame);touch();return ok({camera:cam.name})});
 tool('add_styled_caption','Reference-style caption (white heavy text, black outline, ALL-CAPS words larger) for a camera between two frames.',{text:S(''),camera:OBJ,start:Nm(''),end:Nm(''),y:Nm('Fraction below centre (0.2)'),size:Nm('Font px (96)'),highlight:{type:'array',items:{type:'string'},description:'Lowercase words to tint yellow'}},['text','camera','start','end'],async a=>{
