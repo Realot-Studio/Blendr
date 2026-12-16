@@ -35,7 +35,7 @@ const R6 = {
   // the spec albedos (#F6D3B6 #F2C08C #D1A07E #8E5A40 #5E3A2C) render grey-green under the core's blue hemi light (red gain 0.70, green 0.97)
   skins: ['#FFBC9E', '#FFAA60', '#ECA589', '#BA6134', '#7B4034', '#FFDCB6'],   // [5] cream: the refs' most common close-up skin (renders #FFFADE-#FDFDDE)
   hairCols: ['#B0644A', '#2B2626', '#F27F45', '#F5DC70', '#C9BFBF', '#F7EEEA'],   // brown black ginger blond grey white: calibrated like the skins (spec #69423C #2B2626 #C8682E #E8C86A #BDBCC3 #F2F2F2)
-  hairs: ['messy', 'spiky', 'curly', 'girl', 'bun', 'side', 'buzz', 'bald', 'long', 'bob', 'ponytail', 'twin_tails', 'braids'],
+  hairs: ['messy', 'spiky', 'curly', 'girl', 'bun', 'side', 'buzz', 'bald', 'long', 'bob', 'ponytail', 'twin_tails', 'braids', 'messy_fringe_boy', 'emo_fringe', 'fluffy_boy', 'wavy_long_bangs', 'long_straight_part', 'high_bun_wisps', 'bob_bangs', 'twin_buns', 'wavy_flower'],
   tops: ['tee', 'hoodie', 'jacket', 'plaid', 'track', 'suit', 'uniform', 'dress', 'overalls', 'lab'],
   pants: ['jeans', 'plain', 'shorts', 'track'],
   topCols: ['#7cc9f2', '#f5823c', '#1fc3cf', '#3aa65a', '#e2383f', '#f3c13f', '#8758d0', '#f175ae', '#f1f3f5', '#2e3f7a'],
@@ -95,10 +95,20 @@ const FACES = {
   surpris_cercles_o: ['circle', 0, 'o', 'O'], choc: ['big', 0, 'oval', 'O', 'drops'], inquiet_vague: ['circle', 'worried', 'wave', 'o'],
   cris: ['angry', 'angry', 'yell', 'teeth'], coeur: ['heart', 0, 'bigD', 'D'], fille_cils: ['lashes', 0, 'arc', 'smallD'],
   noob_classique: ['noob', 0, 'noob', 'noob'], blank: [0, 0, 0, 0],
+  // ---- ported from the editor's expression library (same names in both): [eyes, brows, mouth, talk mouth, extras[]] ----
+  laugh: ['happy', 'high', 'bigD', 'D'], joy: ['happy', 0, 'D', 'smallD', ['blush']], sparkle: ['sparkle', 'high', 'D', 'smallD'],
+  starry: ['sparkle', 'high', 'bigD', 'D', ['blush']], sob: ['shut', 'sad', 'yell', 'frownO', ['tears']], teary: ['sparkle', 'sad', 'pout', 'frownO', ['tears']],
+  furious: ['angry', 'angry', 'yell', 'teeth', ['vein']], scared: ['big', 'worried', 'wave', 'o', ['sueur']], evil: ['squint', 'angry', 'bigD', 'D'],
+  sleepy: ['half', 0, 'line', 'pill'], tired: ['lid', 0, 'wave', 'o', ['gloom']], gloom: ['half', 'sad', 'wave', 'o', ['gloom']],
+  deadpan: ['dot', 0, 'line', 'pill'], wink: ['wink', 0, 'arc', 'smallD'], embarrassed: ['oval', 'worried', 'wave', 'o', ['blush', 'sueur']],
+  shy: ['oval', 'sad', 'wave', 'o', ['blush']], nervous: ['oval', 'worried', 'wave', 'o', ['sueur']], cat: ['oval', 0, 'cat', 'smallD'],
+  uwu: ['happy', 0, 'cat', 'smallD', ['blush']], closed: ['shut', 0, 'arc', 'smallD'], dizzy: ['spiral', 0, 'wave', 'o'],
+  pout: ['oval', 'flat', 'pout', 'frownO', ['blush']], kiss: ['shut', 0, 'kiss', 'kiss', ['blush']], proud: ['shut', 'high', 'arc', 'smallD', ['blush']],
+  yawn: ['shut', 0, 'yawn', 'yawn'], annoyed: ['half', 'det', 'line', 'pill'], cutesmile: ['happy', 0, 'arc', 'smallD', ['blush']], serious: ['oval', 'flat', 'line', 'pill'],
 };
-const FACE_ALIAS = { smile: 'sourire_arc', grin: 'joie_D', happy: 'rire_yeux_fermes', o: 'parle_o', talk: 'parle_o', shock: 'choc', sad: 'triste_sourcils', worried: 'inquiet_vague', angry: 'colere_dents', yell: 'cris', pain: 'effort_dents', sneeze: 'effort_dents', smug: 'blase_en_coin', determined: 'determine', cry: 'triste_paupiere' };
-const OVERLAYS = ['sueur', 'rousseur', 'rougeurs', 'barbe_points', 'moustache_grise', 'moustache_guidon', 'lunettes_rondes', 'lunettes_or', 'lunettes_soleil'];
-const EYE_H = { oval: 41, lid: 41, half: 41, squint: 41, angry: 41, lashes: 41, circle: 56, big: 69, heart: 44, noob: 38, shut: 30, happy: 30, xx: 24 };
+const FACE_ALIAS = { smile: 'sourire_arc', grin: 'joie_D', happy: 'rire_yeux_fermes', o: 'parle_o', talk: 'parle_o', shock: 'choc', sad: 'triste_sourcils', worried: 'inquiet_vague', angry: 'colere_dents', yell: 'cris', pain: 'effort_dents', sneeze: 'effort_dents', smug: 'blase_en_coin', determined: 'determine', cry: 'triste_paupiere', neutral: 'neutre_ovales', love: 'coeur', surprised: 'surpris_cercles_o' };
+const OVERLAYS = ['sueur', 'rousseur', 'rougeurs', 'barbe_points', 'moustache_grise', 'moustache_guidon', 'lunettes_rondes', 'lunettes_or', 'lunettes_soleil', 'blush', 'tears', 'vein', 'gloom'];
+const EYE_H = { oval: 41, lid: 41, half: 41, squint: 41, angry: 41, lashes: 41, circle: 56, big: 69, heart: 44, noob: 38, shut: 30, happy: 30, xx: 24, sparkle: 56, spiral: 50, wink: 41, dot: 20 };
 
 function drawEye(g, type, s, x, y) {
   const ell = (rx, ry, fill, dy = 0) => { g.beginPath(); g.ellipse(x, y + dy, rx, ry, 0, 0, 7); g.fillStyle = fill; g.fill(); };
@@ -124,6 +134,10 @@ function drawEye(g, type, s, x, y) {
     case 'angry': cut(32, 0.42, 1.1, true); break;
     case 'shut': g.beginPath(); g.moveTo(x - 31, y - 4); g.quadraticCurveTo(x, y + 20, x + 31, y - 4); g.stroke(); break;
     case 'happy': g.beginPath(); g.moveTo(x - 30, y + 10); g.quadraticCurveTo(x, y - 26, x + 30, y + 10); g.stroke(); break;
+    case 'sparkle': ell(30, 47, INK); hl(10, -18, 11); hl(-9, 15, 5.5); g.fillStyle = '#fff'; g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = i % 2 ? 3 : 9; g.lineTo(x - 9 + Math.cos(a) * r, y - 2 + Math.sin(a) * r); } g.fill(); break;
+    case 'spiral': { ell(40, 46, WHITE); g.lineWidth = 5; g.stroke(); g.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 6, r = 3 + i * 0.85, px = x + s * Math.cos(a) * r, py = y + Math.sin(a) * r * 1.1; i ? g.lineTo(px, py) : g.moveTo(px, py); } g.lineWidth = 4.5; g.stroke(); break; }
+    case 'wink': if (s > 0) { g.beginPath(); g.moveTo(x - 30, y + 10); g.quadraticCurveTo(x, y - 26, x + 30, y + 10); g.stroke(); } else { ell(25.6, 41, INK); hl(9, -18, 7.7); } break;
+    case 'dot': ell(11, 13, INK); break;
     case 'xx': g.beginPath(); g.moveTo(x + s * 22, y - 20); g.lineTo(x - s * 18, y); g.lineTo(x + s * 22, y + 20); g.stroke(); break;
     case 'heart': { const r = 40; ell(46, 50, WHITE); g.lineWidth = 5; g.stroke(); g.beginPath(); g.moveTo(x, y + r * 0.8); g.bezierCurveTo(x - r * 1.25, y, x - r * 0.9, y - r * 0.95, x, y - r * 0.35); g.bezierCurveTo(x + r * 0.9, y - r * 0.95, x + r * 1.25, y, x, y + r * 0.8); g.closePath(); g.fillStyle = '#F07AC8'; g.fill(); g.stroke(); hl(-14, -14, 6); break; }
   }
@@ -136,6 +150,8 @@ function drawBrows(g, type, by) {   // by = top of the eyes
     if (type === 'worried') { g.lineWidth = 8.5; g.beginPath(); g.moveTo(x + s * 32, y + 4); g.quadraticCurveTo(x, y - 4, x - s * 26, y - 16); g.stroke(); }
     if (type === 'angry') L(x + s * 34, y - 12, x - s * 26, y + 14, 13);
     if (type === 'det') L(x + s * 30, y - 10, x - s * 26, y + 12, 9);
+    if (type === 'flat') L(x - 28, y + 2, x + 28, y + 2, 9);
+    if (type === 'high') { g.lineWidth = 8.5; g.beginPath(); g.moveTo(x - 26, y - 6); g.quadraticCurveTo(x, y - 26, x + 26, y - 6); g.stroke(); }
     if (type === 'raise' && s > 0) L(x - 22, y - 16, x + 24, y - 18, 8.5);
   }
 }
@@ -167,6 +183,9 @@ function drawMouth(g, type) {
     case 'teeth': { const w = 87, h = 31, x0 = cx - w / 2, y0 = Y(0.30) - h / 2; g.beginPath(); g.roundRect(x0, y0, w, h, 9); g.fillStyle = WHITE; g.fill(); g.lineWidth = 7; g.stroke(); g.lineWidth = 4.5; g.beginPath(); for (let i = 1; i < 4; i++) { g.moveTo(x0 + i * w / 4, y0); g.lineTo(x0 + i * w / 4, y0 + h); } g.moveTo(x0, y0 + h / 2); g.lineTo(x0 + w, y0 + h / 2); g.stroke(); break; }
     case 'oval': O(41 - LW / 2, 54 - LW / 2, 0.26, true); break;
     case 'yell': inside(() => { const y0 = Y(0.34), y1 = Y(0.17); g.beginPath(); g.moveTo(cx - 62, y0); g.lineTo(cx + 62, y0); g.bezierCurveTo(cx + 60, y1, cx - 60, y1, cx - 62, y0); g.closePath(); }, [Y(0.34) - 10, 22], [Y(0.2), 34, 18]); break;
+    case 'cat': P(cx - 28, Y(0.305), cx - 14, Y(0.25), cx, Y(0.305)); P(cx, Y(0.305), cx + 14, Y(0.25), cx + 28, Y(0.305)); break;
+    case 'kiss': g.beginPath(); g.ellipse(cx, Y(0.30), 9, 12, 0, 0, 7); g.fillStyle = '#982A33'; g.fill(); g.lineWidth = 5.5; g.stroke(); break;
+    case 'yawn': O(36, 50, 0.25, false); break;
     case 'wave': g.beginPath(); for (let i = 0; i <= 60; i++) { const u = i / 60, x = cx - 51 + 102 * u, y = Y(0.29) - 8.7 * Math.sin(u * Math.PI * 6 - Math.PI / 2); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); break;
   }
 }
@@ -185,6 +204,11 @@ function drawOverlay(g, o, ey) {
     case 'barbe_points': g.fillStyle = 'rgba(70,45,30,0.55)'; for (let i = 0; i < 140; i++) { const a = hash(i * 1.7 + 3) * Math.PI, r = 0.5 + 0.5 * hash(i * 2.3 + 1), x = X(Math.cos(a) * 0.36 * r), y = Y(0.36 - Math.sin(a) * 0.3 * r); if (Math.abs(x - 256) < 60 && y < Y(0.2)) continue; g.beginPath(); g.arc(x, y, 2.4, 0, 7); g.fill(); } break;
     case 'moustache_grise': g.fillStyle = '#C9C8CE'; g.lineWidth = 4.5; g.beginPath(); g.moveTo(256, Y(0.40)); g.bezierCurveTo(X(0.06), Y(0.43), X(0.15), Y(0.40), X(0.14), Y(0.345)); g.bezierCurveTo(X(0.08), Y(0.37), X(0.03), Y(0.36), 256, Y(0.375)); g.bezierCurveTo(X(-0.03), Y(0.36), X(-0.08), Y(0.37), X(-0.14), Y(0.345)); g.bezierCurveTo(X(-0.15), Y(0.40), X(-0.06), Y(0.43), 256, Y(0.40)); g.fill(); g.stroke(); break;
     case 'moustache_guidon': g.fillStyle = INK; g.beginPath(); g.moveTo(256, Y(0.40)); g.bezierCurveTo(X(0.1), Y(0.42), X(0.16), Y(0.37), X(0.2), Y(0.42)); g.bezierCurveTo(X(0.2), Y(0.36), X(0.1), Y(0.35), 256, Y(0.375)); g.bezierCurveTo(X(-0.1), Y(0.35), X(-0.2), Y(0.36), X(-0.2), Y(0.42)); g.bezierCurveTo(X(-0.16), Y(0.37), X(-0.1), Y(0.42), 256, Y(0.40)); g.fill(); break;
+    case 'blush': g.globalAlpha = 0.62; g.fillStyle = '#F28C96'; sides(s => { g.beginPath(); g.ellipse(X(s * 0.25), Y(0.395), 38, 22, 0, 0, 7); g.fill(); }); g.globalAlpha = 0.7; g.strokeStyle = '#D9606E'; g.lineWidth = 4;
+      sides(s => { for (let i = -1; i <= 1; i++) { g.beginPath(); g.moveTo(X(s * 0.25) + i * 16 - 5, Y(0.395) + 12); g.lineTo(X(s * 0.25) + i * 16 + 7, Y(0.395) - 10); g.stroke(); } }); g.globalAlpha = 1; break;
+    case 'tears': sides(s => { const x = X(s * 0.155) + s * 6; g.fillStyle = '#8FD8FF'; g.globalAlpha = 0.92; g.beginPath(); g.moveTo(x - 7, ey + 44); g.lineTo(x + 7, ey + 44); g.lineTo(x + 12, Y(0.27)); g.quadraticCurveTo(x, Y(0.25), x - 12, Y(0.27)); g.closePath(); g.fill(); g.globalAlpha = 1; g.lineWidth = 4; g.stroke(); drop(g, x + s * 20, Y(0.2), 0.7); }); break;
+    case 'vein': g.strokeStyle = '#E0453A'; g.lineWidth = 7; for (const [sx, sy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) { const a = Math.atan2(-sy, -sx); g.beginPath(); g.arc(X(0.36) + sx * 15, Y(0.67) + sy * 15, 15, a - 0.8, a + 0.8); g.stroke(); } break;
+    case 'gloom': g.globalAlpha = 0.6; g.strokeStyle = '#4a3b5c'; g.lineWidth = 8; for (let i = -3; i <= 3; i++) { g.beginPath(); g.moveTo(X(i * 0.1), Y(0.71)); g.lineTo(X(i * 0.1), Y(0.71) + 20 + 8 * Math.abs(i % 2)); g.stroke(); } g.globalAlpha = 1; break;
     case 'lunettes_rondes': case 'lunettes_or': {
       const gold = o === 'lunettes_or'; g.strokeStyle = gold ? '#D9A520' : INK; g.lineWidth = 7;
       sides(s => { g.beginPath(); gold ? g.roundRect(X(s * 0.155) - 50, ey - 38, 100, 76, 12) : g.arc(X(s * 0.155), ey, 54, 0, 7); g.stroke(); g.beginPath(); g.moveTo(X(s * 0.155) + s * 52, ey - 8); g.lineTo(X(s * 0.5), ey - 14); g.stroke(); });
@@ -205,11 +229,12 @@ function faceTex(name, blink, open, overlays = [], dy = 0, fringe = 0) {   // fr
       g.fillStyle = gr; g.beginPath(); g.moveTo(0, 0); g.lineTo(512, 0); for (let x = 512; x >= 0; x -= 8) g.lineTo(x, y0 + 30 + 12 * Math.sin(x / 512 * Math.PI * 10)); g.fill();
     }
     const ey = Y(0.53 + dy);
-    if (F[0]) for (const s of [-1, 1]) drawEye(g, blink ? ({ happy: 'happy', xx: 'xx', noob: 'noob' }[F[0]] || 'shut') : F[0], s, X(s * (F[0] === 'noob' ? 0.105 : 0.155)), ey);
+    if (F[0]) for (const s of [-1, 1]) drawEye(g, blink ? ({ happy: 'happy', xx: 'xx', noob: 'noob', dot: 'dot', spiral: 'spiral', wink: 'wink' }[F[0]] || 'shut') : F[0], s, X(s * (F[0] === 'noob' ? 0.105 : 0.155)), ey);
     if (F[1]) drawBrows(g, F[1], ey - EYE_H[F[0]]);
     if (F[2]) drawMouth(g, open ? F[3] : F[2]);
-    if (F[4] === 'drops') { drop(g, X(0.38), Y(0.64), 1.1); drop(g, X(-0.40), Y(0.56), 0.8); }
-    for (const o of overlays) drawOverlay(g, o, ey);
+    const ex = [].concat(F[4] || []);
+    if (ex.includes('drops')) { drop(g, X(0.38), Y(0.64), 1.1); drop(g, X(-0.40), Y(0.56), 0.8); }
+    for (const o of [...ex.filter(e => e !== 'drops'), ...overlays]) drawOverlay(g, o, ey);
   });
 }
 
@@ -544,46 +569,24 @@ function addAcc(A, name) {
 // ---- avatar ----
 const ACTORS = [];
 function makeR6(spec) {
+  if (spec && spec.outfit && R6.outfits[spec.outfit]) { const o = R6.outfits[spec.outfit]; spec = { ...o, ...spec, acc: [...(o.acc || []), ...(spec.acc || [])] }; }   // spec.outfit: wardrobe preset, explicit fields win
   const s = { h: 5.2, skin: R6.skins[1], top: 'tee', topCol: '#3c7be0', top2: '#f1f3f5', pants: 'jeans', pantsCol: '#36589a', shoes: 'white', hair: 'messy', hairCol: R6.hairCols[0], acc: [], face: 'neutre_ovales', overlays: [], eyeY: 0, ...spec };
   if (s.shirt) s.topCol = s.shirt;                                     // old spec fields
   if (/^#/.test(s.pants)) { s.pantsCol = s.pants; s.pants = 'plain'; }
   if (/^#/.test(s.shoes)) s.shoes = s.shoes.toLowerCase();
   if (s.hat) s.acc = [...s.acc, s.hat];
   s.hair = HAIR_ALIAS[s.hair] || s.hair;
+  const fem = s.gender === 'female';
   const pants = s.top === 'dress' ? 'skirt' : s.top === 'overalls' ? 'jeans' : s.pants, pantsCol = s.top === 'dress' ? s.topCol : s.pantsCol, c2 = s.top === 'overalls' ? pantsCol : s.top2;
   const tA = atlas(2, 2, 1), lA_ = atlas(1, 2, 1), sl = SLEEVE[s.top] || 'long';
-  const tk = `top|${s.top}|${s.topCol}|${c2}`, ak = `arm|${sl}|${s.topCol}|${s.top === 'plaid'}`, lk = `leg|${pants}|${pantsCol}|${s.shoes}`;
-  const torsoM = bodyMat(s.skin, tk, rtex(tk, tA.W, tA.H, g => paintTop(g, tA, s.top, s.topCol, c2)));
-  const armM = bodyMat(s.skin, ak, rtex(ak, lA_.W, lA_.H, g => paintSleeve(g, lA_, sl, s.topCol, s.top === 'plaid')));
-  const legM = bodyMat(s.skin, lk, rtex(lk, lA_.W, lA_.H, g => paintLegs(g, lA_, pants, pantsCol, s.shoes)));
+  const tk = `top|${s.top}|${s.topCol}|${c2}|sk2`, ak = `arm|${sl}|${s.topCol}|${s.top === 'plaid'}|sk2`, lk = `leg|${pants}|${pantsCol}|${s.shoes}|sk2`;
+  const torsoM = bodyMat(s.skin, tk, rtex(tk, tA.W, tA.H, g => { skinShade(g, tA, 'torso'); paintTop(g, tA, s.top, s.topCol, c2); }));
+  const armM = bodyMat(s.skin, ak, rtex(ak, lA_.W, lA_.H, g => { skinShade(g, lA_, 'limb'); paintSleeve(g, lA_, sl, s.topCol, s.top === 'plaid'); }));
+  const legM = bodyMat(s.skin, lk, rtex(lk, lA_.W, lA_.H, g => { skinShade(g, lA_, 'limb'); paintLegs(g, lA_, pants, pantsCol, s.shoes); }));
 
   const root = new THREE.Group(); scene.add(root);
   const body = new THREE.Group(); body.position.y = 2; root.add(body);   // hip level: lean, bob
-  // Higher-quality body silhouette. The same fitted geometry carries the clothing atlas,
-  // so shirts, jackets and dresses follow the selected body shape instead of floating.
-  const bodyShape = String(s.bodyShape || s.shape || (s.gender === 'female' ? 'feminine' : s.gender === 'male' ? 'masculine' : 'classic')).toLowerCase();
-  const torsoGeo = atlasGeo(2, 2, 1, 0.14, 5).clone();
-  const tp = torsoGeo.attributes.position;
-  const smooth = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
-  for (let vi = 0; vi < tp.count; vi++) {
-    const y = tp.getY(vi), z = tp.getZ(vi);
-    let sx = 1, sz = 1;
-    if (bodyShape === 'feminine' || bodyShape === 'female' || bodyShape === 'curved') {
-      // A gently tapered, rounded silhouette with natural proportions (not an exaggerated waist).
-      const waist = 1 - 0.10 * (1 - Math.min(1, Math.abs(y) * 1.7));
-      const shoulders = 1 + 0.025 * smooth((y - 0.15) / 0.85);
-      const hips = 1 + 0.045 * smooth((-y - 0.12) / 0.88);
-      sx = waist * shoulders * hips;
-      sz = 1 + 0.025 * smooth((-y - 0.15) / 0.85);
-    } else if (bodyShape === 'masculine' || bodyShape === 'male' || bodyShape === 'athletic') {
-      sx = 1 + 0.075 * smooth((y + 0.05) / 0.95) - 0.015 * smooth((-y + 0.1) / 0.9);
-    }
-    tp.setX(vi, tp.getX(vi) * sx);
-    tp.setZ(vi, z * sz);
-  }
-  tp.needsUpdate = true; torsoGeo.computeVertexNormals();
-  const torso = mesh(torsoGeo, torsoM, 0, 1, 0, body);
-
+  const torso = mesh(fem ? femTorsoGeo() : atlasGeo(2, 2, 1, 0.10), torsoM, 0, 1, 0, body);
   const neck = new THREE.Group(); neck.position.y = 2; body.add(neck);   // bottom of the head on the top of the torso, no gap
   const head = new THREE.Group(); neck.add(head);
   const hs = s.acc.some(a => /^(tophat|police|hardhat)/.test(a)) && !['buzz', 'bald', 'girl'].includes(s.hair) ? 'hat' : s.hair;   // a hat flattens the hair to visor + sides
@@ -591,14 +594,16 @@ function makeR6(spec) {
   const headM = skinMat(s.skin, faceTex(s.face, 0, 0, s.overlays, s.eyeY, fr));
   const face = mesh(headGeo, headM, 0, HEAD.h / 2, 0, head);
   const limb = (x, y, parent, mat, mirror) => { const p = new THREE.Group(); p.position.set(x, y, 0); parent.add(p); const m = mesh(atlasGeo(1, 2, 1, 0.07), mat, 0, parent === body ? -0.5 : -1, 0, p); if (mirror) m.scale.x = -1; return p; };
-  const shoulderX = (bodyShape === 'feminine' || bodyShape === 'female' || bodyShape === 'curved') ? 1.47 : (bodyShape === 'masculine' || bodyShape === 'male' || bodyShape === 'athletic') ? 1.55 : 1.5;
-  const lA = limb(shoulderX, 1.5, body, armM, true), rA = limb(-shoulderX, 1.5, body, armM, false);   // shoulders 0.5 under the top of the torso
+  const ax = fem ? 1.26 : 1.5, lA = limb(ax, 1.5, body, armM, true), rA = limb(-ax, 1.5, body, armM, false);
+  if (fem) { for (const l of [lA, rA]) { l.children[0].scale.x *= 0.82; l.children[0].scale.z = 0.86; } for (const l of [] ) l; head.scale.set(0.96, 1.015, 0.98); }   // shoulders 0.5 under the top of the torso
   const lL = limb(0.5, 2, root, legM, true), rL = limb(-0.5, 2, root, legM, false);       // hips at the top of the legs
-  const hg = hairGeo(hs); if (hg) { const hm = mesh(hg, hairMat(s.hairCol), 0, 0, 0, head); hm.castShadow = false; }
+  if (fem) for (const l of [lL, rL]) { l.children[0].scale.x *= 0.95; l.children[0].scale.z = 0.97; }
+  const spec_ = hs !== 'hat' && R6.hairSpecs[hs], hg = hairGeo(spec_ ? (spec_.base || 'bald') : hs); if (hg) { const hm = mesh(hg, hairMat(s.hairCol), 0, 0, 0, head); hm.castShadow = false; }
+  if (spec_) { const sg = strandHairGeo(hs, s.hairCol, s.seed || 0); if (sg) { const sm = mesh(sg, strandMat, 0, 0, 0, head); sm.castShadow = false; } }
   const A = { spec: s, root, body, torso, neck, head, face, lA, rA, lL, rL, keys: [], talk: [], seed: ACTORS.length * 7.31 + 1 + (s.seed || 0) };
   for (const a of s.acc) addAcc(A, a);
   head.traverse(o => { if (o.isMesh && o !== face) o.castShadow = false; });   // hair and hats cast no shadow on the face (reads as dirt)
-  root.scale.setScalar(s.h / 5.2);
+  root.scale.setScalar(s.h / 5.2 * (fem ? 0.97 : 1));
   A.blinks = []; for (let tb = 1 + 3 * hash(A.seed), i = 0; tb < 1200; i++) { A.blinks.push(tb); tb += 4 + 6 * hash(A.seed * 3.7 + i * 1.31); }
   A.setFace = (name, blink = 0, open = false) => {
     const u = headM.userData.u, a = faceTex(name, 0, open, s.overlays, s.eyeY, fr); blink = +blink;
@@ -611,7 +616,7 @@ function makeR6(spec) {
 
 // ---- poses (radians). fwd > 0 swings a limb forward (+z), out > 0 lifts an arm sideways; bt = blend time (s) into the pose ----
 const POSES = {
-  idle: {}, talk: { rAf: 0.55, lAf: 0.12 }, point: { rAf: 1.5 }, wave: { rAo: 2.55, bt: 0.13 }, cheer: { rAo: 2.7, lAo: 2.7, hop: 1, bt: 0.13 },
+  idle: {}, stand: { rAo: 0.11, lAo: 0.11 }, talk: { rAf: 0.55, lAf: 0.12 }, point: { rAf: 1.5 }, wave: { rAo: 2.55, bt: 0.13 }, cheer: { rAo: 2.7, lAo: 2.7, hop: 1, bt: 0.13 },
   armsUp: { rAo: 2.8, lAo: 2.8, bt: 0.13 }, fwd: { rAf: 1.45, lAf: 1.45 }, lift: { rAf: 2.5, lAf: 2.5, lean: 0.15 }, push: { rAf: 1.6, lAf: 1.6, lean: 0.3, lLf: -0.45, rLf: 0.25 },
   kick: { rLf: 1.25, lean: -0.22, rAo: 0.7, lAo: 0.7 }, hopToe: { rLf: 0.5, rAf: 1.1, lAf: 1.1, lean: 0.25, hop: 1 },
   sneezeIn: { lean: -0.38, rAf: 0.5, lAf: 0.5, hX: -0.35 }, sneezeOut: { lean: 0.42, rAf: 0.2, lAf: 0.2, hX: 0.3, rAo: 0.3 },
@@ -878,6 +883,144 @@ addAcc = function (A, name) {
       const bm = plastic(c || '#f58db4', { roughness: 0.45 });
       for (const s of [-1, 1]) { const lp = M2(new THREE.SphereGeometry(0.2, 14, 10), bm, s * 0.2, 1.2, 0.1); lp.scale.set(1.2, 0.8, 0.55); lp.rotation.z = s * 0.3; }
       M2(new THREE.SphereGeometry(0.09, 10, 8), plastic('#d96a94'), 0, 1.2, 0.12); return; }
+    case 'legwarmers': { if (!A.lL) return;   // knitted scrunch over the lower legs (ref sheet: white / pink bow leg warmers)
+      const wm = plastic(c || '#f4f1f4', { roughness: 0.95 });
+      for (const L of [A.lL, A.rL]) for (let i = 0; i < 4; i++) rbox(i % 2 ? 1.05 : 1.1, 0.2, i % 2 ? 1.05 : 1.1, wm, 0, -0.78 - i * 0.18, 0, L, 0.09);
+      return; }
   }
   return _aa(A, name);
 };
+
+
+/* ===== PORTED FROM THE EDITOR: wardrobe presets, ready-made characters, hair names =====
+   makeR6({ outfit: 'goth_web', hair: 'long', face: 'deadpan' }) | castR6('goth_girl', { face: 'wink' }) | R6.outfits / R6.cast list the names.
+   The editor (index.html) embeds THIS file, so the same hair / tops / accessories / faces exist in both (run town/sync-r6.mjs after editing). */
+const _O = (top, topCol, pantsCol, x) => ({ top, topCol, top2: '#f1f3f5', pants: 'jeans', pantsCol, shoes: 'white', acc: [], ...x });
+R6.outfits = {
+  tee: _O('tee', '#e2383f', '#36589a'), hoodie: _O('hoodie', '#f5823c', '#283c6a'), jacket: _O('jacket', '#3aa65a', '#36589a'), plaid: _O('plaid', '#e2383f', '#283c6a'),
+  track: _O('track', '#1fc3cf', '#2a2a30', { pants: 'track' }), suit: _O('suit', '#2b2f3a', '#2a2a30', { pants: 'plain', shoes: 'black' }),
+  uniform: _O('uniform', '#7cc9f2', '#283c6a', { pants: 'plain', shoes: 'black' }), dress: _O('dress', '#f175ae', '#f175ae'), overalls: _O('overalls', '#f1f3f5', '#36589a'),
+  lab: _O('lab', '#f1f3f5', '#767c86', { pants: 'plain' }), cardigan: _O('cardigan', '#d9a9bb', '#514b68'), sweater: _O('sweater', '#b9c7b4', '#4d5265'),
+  blouse_skirt: _O('blouse', '#f4d9d5', '#9b6384', { pants: 'skirt' }), coat: _O('coat', '#7d8da8', '#353e55', { pants: 'plain', shoes: 'black' }),
+  varsity: _O('varsity', '#36527d', '#30394f'), summer_dress: _O('dress', '#e78fb3', '#e78fb3', { pants: 'skirt' }),
+  pastel_hoodie: _O('hoodie', '#c9b4e8', '#6b7898', { pants: 'plain' }), denim_overalls: _O('overalls', '#e5e9f0', '#42658d'),
+  street_zip: _O('jacket', '#17171b', '#26262c', { top2: '#cdbdea', pants: 'cargo' }),
+  goth_web: _O('webtee', '#141418', '#1d1d22', { pants: 'cargo', acc: ['cross', 'headphones:#1b1b20'] }),
+  star_hoodie: _O('starhoodie', '#d8dbe2', '#93b3da', { pants: 'starjeans' }),
+  corset_denim: _O('corset', '#f6f6f9', '#9fc2e8', { pants: 'denimshorts', shoes: 'warm_white', acc: ['flowerclip', 'cross', 'legwarmers:#f4f1f4'] }),
+  black_star: _O('cropstar', '#17171b', '#202025', { pants: 'cargo', acc: ['headphones:#f2f2f5', 'hairclips', 'cross'] }),
+  pink_bow: _O('bowcrop', '#f7a9c6', '#bad6ee', { pants: 'skirt', shoes: 'warm_pink', acc: ['bowhair:#f58db4', 'legwarmers:#f9d6e2'] }),
+};
+// the editor's strand-hair preset names resolve to the nearest R6 hair
+Object.assign(HAIR_ALIAS, { spiky_tall: 'spiky', zenitsu: 'messy', side_part: 'side', afro: 'curly' });
+R6.cast = {   // ready-made characters: outfit + hair + skin + resting face + gender (body shape); any field can be overridden
+  street_kid: { gender: 'male', outfit: 'street_zip', hair: 'messy_fringe_boy', hairCol: R6.hairCols[1], skin: R6.skins[0], face: 'cutesmile' },
+  goth_boy: { gender: 'male', outfit: 'goth_web', hair: 'emo_fringe', hairCol: R6.hairCols[1], skin: R6.skins[5], face: 'deadpan' },
+  star_boy: { gender: 'male', outfit: 'star_hoodie', hair: 'fluffy_boy', hairCol: '#8a4e3a', skin: R6.skins[0], face: 'cutesmile' },
+  denim_girl: { gender: 'female', outfit: 'corset_denim', hair: 'wavy_flower', hairCol: '#7a4636', skin: R6.skins[0], face: 'cutesmile' },
+  goth_girl: { gender: 'female', outfit: 'black_star', hair: 'wavy_flower', hairCol: R6.hairCols[1], skin: R6.skins[5], face: 'deadpan' },
+  pinky: { gender: 'female', outfit: 'pink_bow', hair: 'high_bun_wisps', hairCol: R6.hairCols[3], skin: R6.skins[5], face: 'laugh' },
+  cosmo: { gender: 'female', outfit: 'star_hoodie', hair: 'twin_buns', hairCol: R6.hairCols[4], skin: R6.skins[5], face: 'starry' },
+  emo: { gender: 'male', outfit: 'black_star', hair: 'emo_fringe', hairCol: R6.hairCols[1], skin: R6.skins[2], face: 'annoyed' },
+  street_kid2: { gender: 'male', outfit: 'street_zip', hair: 'messy', hairCol: R6.hairCols[1], skin: R6.skins[1], face: 'smug' },
+  jock: { gender: 'male', outfit: 'varsity', hair: 'buzz', hairCol: R6.hairCols[1], skin: R6.skins[3], face: 'determine' },
+  cozy: { gender: 'female', outfit: 'sweater', hair: 'bob_bangs', hairCol: R6.hairCols[2], skin: R6.skins[0], face: 'shy' },
+  nerd: { gender: 'male', outfit: 'lab', hair: 'messy', hairCol: R6.hairCols[2], skin: R6.skins[5], face: 'nervous', overlays: ['lunettes_rondes'] },
+  sundress: { gender: 'female', outfit: 'summer_dress', hair: 'braids', hairCol: R6.hairCols[0], skin: R6.skins[2], face: 'joy' },
+};
+function castR6(name, over = {}) { return makeR6({ ...(R6.cast[name] || {}), ...over }); }
+
+
+/* ===== PORTED FROM THE EDITOR: strand hair (tapered clumps combed along curves, vertex-coloured) =====
+   Spec coordinates are in head-widths, origin = middle of the head. R6.hairSpecs[name] = { base: 'long' (a block hair under the strands), parts: [...] }.
+   Part types: strand {pts, mirror, w, th} | crown {n,r,y,len,out,w,curl} | fringe {n,span,len,sweep,w} | sideLocks {len,w,front} | backSheet {len,n} | sphere {r,pos} */
+const strandMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.02, envMapIntensity: 0.3 });
+const mixc = (a, b, k) => '#' + col(a).lerp(col(b), k).getHexString();
+function strandPiece(pts, w0, th, hint, cRoot, cTip, seg = 10) {
+  const curve = new THREE.CatmullRomCurve3(pts.map(p => V3(p[0], p[1], p[2]))), P = curve.getPoints(seg), N = P.length, ring = 6;
+  const pos = [], colr = [], idx = [], hv = V3(hint[0], hint[1], hint[2]), c0 = col(cRoot), c1 = col(cTip), c = col('#000');
+  for (let i = 0; i < N; i++) {
+    const t = i / (N - 1), tan = curve.getTangent(t), sd = V3().crossVectors(tan, hv); if (sd.lengthSq() < 1e-4) sd.set(1, 0, 0); sd.normalize();
+    const u = V3().crossVectors(sd, tan).normalize(), k = Math.pow(1 - t, 0.75) * (t < 0.1 ? 0.55 + t * 4.5 : 1) + (i == N - 1 ? 0 : 0.02), w = w0 * k, h = th * Math.max(k, 0.05);
+    c.copy(c0).lerp(c1, Math.pow(t, 1.15));
+    for (let j = 0; j < ring; j++) { const a = j / ring * Math.PI * 2; pos.push(P[i].x + sd.x * Math.cos(a) * w + u.x * Math.sin(a) * h, P[i].y + sd.y * Math.cos(a) * w + u.y * Math.sin(a) * h, P[i].z + sd.z * Math.cos(a) * w + u.z * Math.sin(a) * h); colr.push(c.r, c.g, c.b); }
+  }
+  for (let i = 0; i < N - 1; i++) for (let j = 0; j < ring; j++) { const a = i * ring + j, b = i * ring + (j + 1) % ring, d = (i + 1) * ring + j, e = (i + 1) * ring + (j + 1) % ring; idx.push(a, d, b, b, d, e); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+const sdRnd = seed => { let s = (seed >>> 0) || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
+const STRANDGEO = {};
+function strandHairGeo(style, color, seed = 0) {
+  const key = style + '|' + color + '|' + seed; if (key in STRANDGEO) return STRANDGEO[key];
+  const spec = R6.hairSpecs[style]; if (!spec) return null;
+  const out = [], R = sdRnd(seed * 31 + 13), tip = spec.tip || mixc(color, '#ffffff', 0.07);
+  const add = (pts, w0, th, hint, cr, ct, seg) => out.push(strandPiece(pts, w0, th, hint, cr, ct, seg));
+  for (const p of (spec.parts || []).slice(0, 80)) {
+    const c0 = p.color || color, ct = p.tip || (p.color ? mixc(p.color, '#ffffff', 0.18) : tip), cr = shade(c0, 0.7);
+    if (p.type === 'crown') {
+      for (let i = 0; i < Math.min(p.n || 8, 40); i++) {
+        const a = i / p.n * Math.PI * 2 + (R() - 0.5) * (p.jit || 0.3), r = p.r || 0.36, by = p.y || 0.4, bx = Math.cos(a) * r, bz = Math.sin(a) * r * 0.95 - 0.03; if (bz > 0.28 && by < 0.5) continue;
+        const L = p.len * (1 + (R() - 0.5) * (p.lv || 0.35)), o = (p.out || 0.25) * (1 + (R() - 0.5) * 0.4), curl = (p.curl || 0) * (R() < 0.5 ? -1 : 1);
+        add([[bx * 0.8, by - 0.08, bz * 0.8], [bx, by, bz], [bx + Math.cos(a) * o * 0.45 + curl * 0.3, by + L * 0.55, bz + Math.sin(a) * o * 0.45], [bx + Math.cos(a) * o + curl, by + L, bz + Math.sin(a) * o]], p.w || 0.2, (p.w || 0.2) * 0.65, [Math.cos(a), 0, Math.sin(a)], cr, ct);
+      }
+    } else if (p.type === 'fringe') {
+      const n = Math.min(p.n || 5, 24);
+      for (let i = 0; i < n; i++) { const t = n == 1 ? 0.5 : i / (n - 1), x = (t - 0.5) * 2 * (p.span || 0.4), sw = (p.sweep || 0) + (R() - 0.5) * (p.jit || 0.05), L = p.len || 0.4; add([[x * 0.9, 0.4, 0.3], [x, 0.34, 0.43], [x + sw * 0.5, 0.34 - L * 0.45, 0.5], [x + sw, 0.34 - L, 0.5]], p.w || 0.2, 0.06, [0, 0, 1], cr, ct, 8); }
+    } else if (p.type === 'sideLocks') {
+      for (const sg of [-1, 1]) add([[sg * 0.46, 0.3, 0.15], [sg * 0.53, 0.05, 0.3], [sg * 0.55, -0.15, p.front || 0.38], [sg * 0.5, -0.1 - (p.len ?? 0.4), p.front || 0.4]], p.w || 0.16, 0.07, [sg, 0, 0], cr, ct, 9);
+    } else if (p.type === 'backSheet') {
+      const n = Math.min(p.n || 7, 20), len = p.len ?? 0.6;
+      for (let i = 0; i < n; i++) { const x = (i / (n - 1) - 0.5) * 0.9; add([[x, 0.3, -0.3], [x * 1.05, -0.05, -0.52], [x * 1.04, -0.35, -0.56], [x, -0.35 - len, -0.5]], 0.17, 0.07, [0, 0, -1], cr, ct, 10); }
+    } else if (p.type === 'strand' && Array.isArray(p.pts) && p.pts.length >= 2) {
+      const h = p.hint || [0, 0, 1]; add(p.pts, p.w || 0.2, p.th || 0.08, h, cr, ct, p.seg || 10);
+      if (p.mirror) add(p.pts.map(q => [-q[0], q[1], q[2]]), p.w || 0.2, p.th || 0.08, [-h[0], h[1], h[2]], cr, ct, p.seg || 10);
+    } else if (p.type === 'sphere') {
+      const g = new THREE.SphereGeometry(p.r || 0.25, 16, 12), pp = g.attributes.position, cs = [], a = col(cr), b = col(ct), t = col('#000');
+      for (let i = 0; i < pp.count; i++) { t.copy(a).lerp(b, clamp((pp.getY(i) / (p.r || 0.25) + 1) / 2)); cs.push(t.r, t.g, t.b); }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(cs, 3)); const q = p.pos || [0, 0.6, -0.1]; g.translate(q[0], q[1], q[2]); if (p.scale) g.scale(...p.scale); out.push(g);
+    }
+  }
+  if (!out.length) return (STRANDGEO[key] = null);
+  const g = mergeGeometries(out); g.applyMatrix4(new THREE.Matrix4().makeScale(HEAD.w, HEAD.w, HEAD.w).premultiply(new THREE.Matrix4().makeTranslation(0, HEAD.h / 2, 0)));
+  return (STRANDGEO[key] = g);
+}
+R6.hairSpecs = {
+  messy_fringe_boy: { base: 'messy', parts: [{ type: 'crown', n: 14, r: 0.4, y: 0.46, len: 0.2, out: 0.24, w: 0.14, curl: 0.14, lv: 0.5 }, { type: 'fringe', n: 11, span: 0.44, len: 0.34, sweep: 0.14, w: 0.14, jit: 0.12 }, { type: 'sideLocks', len: 0.14, w: 0.12 }] },
+  emo_fringe: { base: 'side', parts: [{ type: 'fringe', n: 12, span: 0.46, len: 0.5, sweep: -0.18, w: 0.14, jit: 0.08 }, { type: 'sideLocks', len: 0.34, w: 0.13 }, { type: 'backSheet', len: 0.08, n: 8 }, { type: 'crown', n: 8, r: 0.36, y: 0.46, len: 0.14, out: 0.2, w: 0.12, curl: 0.1 }] },
+  fluffy_boy: { base: 'curly', parts: [{ type: 'crown', n: 16, r: 0.4, y: 0.42, len: 0.16, out: 0.28, w: 0.15, curl: 0.22, lv: 0.6 }, { type: 'fringe', n: 9, span: 0.42, len: 0.28, sweep: -0.1, w: 0.15, jit: 0.14 }] },
+  wavy_long_bangs: { base: 'long', parts: [
+    { type: 'strand', pts: [[0.02, 0.44, 0.35], [0.1, 0.34, 0.5], [0.3, 0.04, 0.54], [0.42, -0.26, 0.46]], mirror: true, w: 0.15 },
+    { type: 'strand', pts: [[0.04, 0.44, 0.34], [0.18, 0.36, 0.5], [0.36, 0.1, 0.54], [0.48, -0.16, 0.44]], mirror: true, w: 0.14 },
+    { type: 'sideLocks', len: 0.75, w: 0.14, front: 0.4 },
+    ...[-0.3, -0.15, 0, 0.15, 0.3].map(x => ({ type: 'strand', pts: [[x, 0.2, -0.32], [x + 0.07, -0.1, -0.52], [x - 0.07, -0.4, -0.56], [x + 0.06, -0.7, -0.5], [x, -0.98, -0.46]], w: 0.12 }))] },
+  long_straight_part: { base: 'long', parts: [{ type: 'strand', pts: [[0.02, 0.46, 0.33], [0.14, 0.36, 0.5], [0.34, 0.02, 0.54], [0.46, -0.38, 0.44]], mirror: true, w: 0.16 }, { type: 'sideLocks', len: 0.85, w: 0.14, front: 0.42 }, { type: 'backSheet', len: 0.6, n: 12 }] },
+  high_bun_wisps: { base: 'bun', parts: [{ type: 'fringe', n: 9, span: 0.42, len: 0.3, sweep: 0.2, w: 0.12, jit: 0.1 }, { type: 'strand', pts: [[0.46, 0.3, 0.2], [0.52, 0.1, 0.3], [0.5, -0.1, 0.36], [0.45, -0.32, 0.36]], mirror: true, w: 0.05, th: 0.04 }, ] },
+  bob_bangs: { base: 'bob', parts: [{ type: 'fringe', n: 10, span: 0.44, len: 0.3, sweep: 0, w: 0.14, jit: 0.05 }, { type: 'sideLocks', len: 0.3, w: 0.15, front: 0.34 }] },
+  twin_buns: { base: 'twin_tails', parts: [{ type: 'fringe', n: 9, span: 0.42, len: 0.3, sweep: 0.08, w: 0.13 }, { type: 'sphere', r: 0.2, pos: [-0.4, 0.74, -0.06] }, { type: 'sphere', r: 0.2, pos: [0.4, 0.74, -0.06] }] },
+  // new: the reference sheet's long dark waves with curtain bangs, wavy locks falling over both shoulders and down the back
+  wavy_flower: { base: 'long', parts: [
+    { type: 'crown', n: 10, r: 0.3, y: 0.44, len: 0.1, out: 0.16, w: 0.2, curl: 0.05, lv: 0.4 },
+    { type: 'strand', pts: [[0.02, 0.46, 0.34], [0.12, 0.38, 0.54], [0.3, 0.1, 0.58], [0.44, -0.2, 0.54]], mirror: true, w: 0.2, th: 0.1 },
+    { type: 'strand', pts: [[0.05, 0.45, 0.34], [0.2, 0.38, 0.54], [0.4, 0.16, 0.58], [0.52, -0.08, 0.54]], mirror: true, w: 0.2, th: 0.1 },
+    { type: 'strand', pts: [[0.0, 0.46, 0.34], [0.07, 0.38, 0.52], [0.14, 0.2, 0.56], [0.22, 0.02, 0.54]], mirror: true, w: 0.12 },
+    { type: 'strand', pts: [[0.5, 0.22, 0.2], [0.62, -0.1, 0.4], [0.5, -0.46, 0.5], [0.66, -0.86, 0.5], [0.56, -1.22, 0.5]], mirror: true, w: 0.22, th: 0.1 },
+    { type: 'strand', pts: [[0.46, 0.1, 0.1], [0.56, -0.3, 0.42], [0.44, -0.62, 0.52], [0.6, -1.0, 0.52], [0.5, -1.3, 0.5]], mirror: true, w: 0.2, th: 0.1 },
+    { type: 'strand', pts: [[0.38, 0.0, 0.2], [0.46, -0.34, 0.5], [0.36, -0.7, 0.54], [0.5, -1.05, 0.54]], mirror: true, w: 0.17, th: 0.09 },
+    ...[-0.36, -0.22, -0.08, 0.08, 0.22, 0.36].map((x, i) => ({ type: 'strand', pts: [[x, 0.2, -0.32], [x + 0.08, -0.1, -0.56], [x - 0.08, -0.45, -0.6], [x + 0.08, -0.8, -0.54], [x - 0.02, -1.12 - (i % 2) * 0.1, -0.5]], w: 0.14 }))] },
+};
+const femTorsoGeo = () => {   // hourglass: shoulders 0.95, waist 0.80, hips 0.98 of the straight torso
+  if (geoCache.has('femTorso')) return geoCache.get('femTorso');
+  const g = atlasGeo(2, 2, 1, 0.10).clone(), P = g.attributes.position;
+  for (let i = 0; i < P.count; i++) { const y = P.getY(i); P.setX(i, P.getX(i) * (0.70 + 0.14 * Math.min(1, Math.abs(y) * 1.1) + 0.02 * Math.max(0, -y))); }
+  P.needsUpdate = true; g.computeVertexNormals(); geoCache.set('femTorso', g); return g;
+};
+function skinShade(g, A, kind) {   // soft baked shading under the clothes (the reference sheets' skin is smooth with warm joints and gentle edge falloff)
+  const sides = kind === 'torso' ? [A.L, A.F, A.R, A.B] : [A.L, A.F, A.R, A.B];
+  for (const r of sides) {
+    g.save(); g.translate(r[0], r[1]); g.beginPath(); g.rect(0, 0, r[2], r[3]); g.clip();
+    const hz = g.createLinearGradient(0, 0, r[2], 0); hz.addColorStop(0, 'rgba(120,50,30,0.24)'); hz.addColorStop(0.2, 'rgba(120,50,30,0.03)'); hz.addColorStop(0.8, 'rgba(120,50,30,0.03)'); hz.addColorStop(1, 'rgba(120,50,30,0.24)'); g.fillStyle = hz; g.fillRect(0, 0, r[2], r[3]);
+    const vt = g.createLinearGradient(0, 0, 0, r[3]); vt.addColorStop(0, 'rgba(120,50,30,0.10)'); vt.addColorStop(0.12, 'rgba(120,50,30,0)'); vt.addColorStop(0.9, 'rgba(120,50,30,0)'); vt.addColorStop(1, 'rgba(120,50,30,0.14)'); g.fillStyle = vt; g.fillRect(0, 0, r[2], r[3]);
+    if (kind === 'limb') { for (const [cy, k] of [[0.5, 0.16], [0.97, 0.1]]) { const rg = g.createRadialGradient(r[2] / 2, r[3] * cy, 0, r[2] / 2, r[3] * cy, r[2] * 0.5); rg.addColorStop(0, `rgba(235,95,110,${k})`); rg.addColorStop(1, 'rgba(235,95,110,0)'); g.fillStyle = rg; g.fillRect(0, 0, r[2], r[3]); } }
+    g.restore();
+  }
+}
