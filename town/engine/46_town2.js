@@ -106,7 +106,7 @@ const SIGN_TXT = [['PIXEL PIZZA', '#e8453c', '#fff'], ['BLOCK BURGER', '#2c3242'
   ['CLEAN SPIN', '#2f7fe8', '#fff'], ['GIFT GALAXY', '#e8453c', '#fff'], ['TOWN HALL', '#f4f7fb', '#3b4a6b'], ['MAPLE PARK SCHOOL', '#2f6fd6', '#fff']];
 const SLOT_HALL = 26, SLOT_SCHOOL = 27;
 const signCan = document.createElement('canvas'); signCan.width = signCan.height = 2048;
-const signTex = new THREE.CanvasTexture(signCan); signTex.colorSpace = THREE.SRGBColorSpace; signTex.anisotropy = 8;
+const signTex = new THREE.CanvasTexture(signCan); if (THREE.SRGBColorSpace) signTex.colorSpace = THREE.SRGBColorSpace; else if (THREE.sRGBEncoding) signTex.encoding = THREE.sRGBEncoding; signTex.anisotropy = 8;
 function drawSigns() {
   const g = signCan.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle';
   SIGN_TXT.forEach(([t, bg, fg], i) => {

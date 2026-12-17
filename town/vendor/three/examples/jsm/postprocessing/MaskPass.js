@@ -1,4 +1,4 @@
-import { Pass } from './Pass.js';
+import { Pass } from 'three/addons/postprocessing/Pass.js';
 
 /**
  * This pass can be used to define a mask during post processing.

@@ -1,4 +1,4 @@
-// Town Studio bridge: adds the town_* MCP tools to Blendr Studio. Runs in the editor tab; the Roblox-style town engine lives in a hidden iframe.
+// Unified world renderer bridge: the world engine is rendered inside the editor viewport and controlled by the same editor + MCP session.
 // Needs the local server (START.bat / start.sh) for saving episodes and exports. Renders on YOUR GPU, faster than real time, via WebCodecs.
 (function () {
   'use strict';
@@ -6,15 +6,17 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const say = m => { try { window.st && window.st(m); } catch (e) {} };
   const fail = m => { throw new Error(m); };
-  const ENGINE = ['10_core.js', '20_r6.js', '30_post.js', '40_cam.js', '46_town2.js', '47_enrich.js'];
-  const S = { iframe: null, ep: null, size: [540, 960], cache: {}, out: null, job: null, loadId: 0, audio: {}, lastSheetT: 0 };
+  const ENGINE = ['10_core.js', '20_r6.js', '30_post.js', '40_cam.js', '46_town2.js', '47_enrich.js', '48_polyhaven.js'];
+  const S = { runtime: null, ep: null, size: [540, 960], cache: {}, out: null, job: null, loadId: 0, audio: {}, lastSheetT: 0, worldActive: false, cameraState: null, sceneState: null, hiddenEditor: [] };
 
   // ---------------- files / server ----------------
+  const cleanPath = path => String(path || '').replace(/^\/+/, '');
   const api = {
     async list() { let r; try { r = await fetch('/api/list', { cache: 'no-store' }); } catch (e) { fail('Town server not reachable. Start the editor with START.bat (Windows) or start.sh (Mac/Linux) instead of opening index.html directly.'); } if (!r.ok) fail('Town server error ' + r.status); return r.json(); },
-    async text(path) { const r = await fetch('/' + path, { cache: 'no-store' }); if (!r.ok) throw new Error(path + ': ' + r.status); return r.text(); },
-    async put(path, body) { const r = await fetch('/api/file/' + path, { method: 'PUT', body }); if (!r.ok) fail('save failed ' + path + ': ' + (await r.text())); return r.json(); },
-    async del(path) { await fetch('/api/file/' + path, { method: 'DELETE' }); },
+    async blob(path) { const p = cleanPath(path), r = await fetch('/' + p, { cache: 'no-store' }); if (!r.ok) throw new Error(p + ': ' + r.status); return r.blob(); },
+    async text(path) { return (await api.blob(path)).text(); },
+    async put(path, body) { const p = cleanPath(path), r = await fetch('/api/file/' + p, { method: 'PUT', body }); if (!r.ok) fail('save failed ' + p + ': ' + (await r.text())); return r.json(); },
+    async del(path) { const p = cleanPath(path), r = await fetch('/api/file/' + p, { method: 'DELETE' }); if (!r.ok) fail('delete failed ' + p + ': ' + (await r.text())); return r.json(); },
   };
   const b64 = async blob => { const u = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
   const slugOk = s => /^[a-z0-9][a-z0-9_-]{0,40}$/i.test(s || '') || fail('slug must be letters, digits, - or _ (got "' + s + '")');
@@ -37,46 +39,182 @@
     return out;
   }
 
-  // ---------------- page assembly + iframe ----------------
+  // ---------------- one shared Three.js runtime / scene ----------------
+  // World scenes are groups in the editor's actual THREE.Scene. They use the exact
+  // same THREE namespace, WebGLRenderer, WebGL context, camera and composer.
+  const sharedScene = scene, sharedRenderer = R, sharedCamera = ed;
+  const worldRoot = new THREE.Group(); worldRoot.name = 'World Scene Objects'; worldRoot.userData.ui = true; worldRoot.userData.worldRuntime = true;
+  sharedScene.add(worldRoot); worldRoot.visible = false;
+  let worldOverlay = document.getElementById('ov');
+  if (!worldOverlay) { worldOverlay = document.createElement('canvas'); worldOverlay.id = 'ov'; worldOverlay.setAttribute('aria-label', 'World captions overlay'); document.getElementById('vp').appendChild(worldOverlay); }
+  worldOverlay.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none;pointer-events:none;z-index:4;margin:0;';
+  const worldScene = new Proxy(sharedScene, {
+    get(target, key) {
+      if (key === 'add') return (...objects) => { for (const object of objects) if (object && object.userData) object.userData.sel = 1; worldRoot.add(...objects); return worldScene; };
+      if (key === 'remove') return (...objects) => { worldRoot.remove(...objects); return worldScene; };
+      if (key === 'clear') return () => { worldRoot.clear(); return worldScene; };
+      if (key === 'traverse') return fn => worldRoot.traverse(fn);
+      if (key === 'traverseVisible') return fn => worldRoot.traverseVisible(fn);
+      if (key === 'getObjectByName' || key === 'getObjectById' || key === 'getObjectByProperty') return (...args) => worldRoot[key](...args);
+      if (key === 'attach') return object => { if (object && object.userData) object.userData.sel = 1; worldRoot.attach(object); return worldScene; };
+      if (key === 'children') return worldRoot.children;
+      if (key === 'isScene') return true;
+      const value = Reflect.get(target, key, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+    set(target, key, value) { Reflect.set(target, key, value, target); return true; }
+  });
+  const editorCanvas = sharedRenderer.domElement;
+  const viewport = document.getElementById('vp');
+  function setCanvasDimensions(w, h) {
+    w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h));
+    sharedRenderer.setPixelRatio(1); sharedRenderer.setSize(w, h, false);
+    if (typeof composer !== 'undefined') { composer.setPixelRatio(1); composer.setSize(w, h); }
+    worldOverlay.width = w; worldOverlay.height = h;
+    S.size = [w, h]; resizeViewport();
+    if (sharedCamera) { sharedCamera.aspect = w / h; sharedCamera.updateProjectionMatrix(); }
+  }
+  function resizeViewport() {
+    if (!S.worldActive) return;
+    const r = viewport.getBoundingClientRect(), w = S.size[0] || 540, h = S.size[1] || 960;
+    const scale = Math.max(0.05, Math.min((r.width - 24) / w, (r.height - 24) / h));
+    const cssW = Math.round(w * scale), cssH = Math.round(h * scale);
+    [editorCanvas, worldOverlay].forEach(c => {
+      c.style.position = 'absolute'; c.style.left = '50%'; c.style.top = '50%';
+      c.style.inset = 'auto'; c.style.width = cssW + 'px'; c.style.height = cssH + 'px';
+      c.style.transform = 'translate(-50%,-50%)'; c.style.margin = '0';
+    });
+    editorCanvas.style.display = 'block'; worldOverlay.style.display = 'block';
+  }
+  function activateWorld(show = true) {
+    if (show && !S.worldActive) {
+      S.cameraState = { position: sharedCamera.position.clone(), quaternion: sharedCamera.quaternion.clone(), up: sharedCamera.up.clone(), fov: sharedCamera.fov, aspect: sharedCamera.aspect, near: sharedCamera.near, far: sharedCamera.far, zoom: sharedCamera.zoom, orbitTarget: orbit.target.clone() };
+      S.sceneState = { background: sharedScene.background, fog: sharedScene.fog, environment: sharedScene.environment };
+      S.hiddenEditor = sharedScene.children.filter(o => o !== worldRoot && o !== tc && o.userData && o.userData.worldHidden).map(o => [o, o.visible]);
+    }
+    S.worldActive = !!show; window.__blendrWorldMode = !!show;
+    worldRoot.visible = !!show;
+    if (show) {
+      for (const [o] of S.hiddenEditor) o.visible = false;
+      sharedCamera.aspect = S.size[0] / S.size[1]; sharedCamera.updateProjectionMatrix();
+      orbit.enabled = false; tc.enabled = true; tc.visible = true; worldOverlay.style.display = 'block'; resizeViewport();
+    } else {
+      for (const [o, visible] of S.hiddenEditor) o.visible = visible;
+      S.hiddenEditor = [];
+      if (S.sceneState) { sharedScene.background = S.sceneState.background; sharedScene.fog = S.sceneState.fog; sharedScene.environment = S.sceneState.environment; }
+      if (S.cameraState) {
+        sharedCamera.position.copy(S.cameraState.position); sharedCamera.quaternion.copy(S.cameraState.quaternion); sharedCamera.up.copy(S.cameraState.up);
+        Object.assign(sharedCamera, { fov: S.cameraState.fov, aspect: S.cameraState.aspect, near: S.cameraState.near, far: S.cameraState.far, zoom: S.cameraState.zoom });
+        sharedCamera.updateProjectionMatrix(); orbit.target.copy(S.cameraState.orbitTarget); orbit.update();
+      }
+      orbit.enabled = true; tc.enabled = true; tc.visible = true; worldOverlay.style.display = 'none';
+      editorCanvas.style.position = ''; editorCanvas.style.left = ''; editorCanvas.style.top = ''; editorCanvas.style.inset = ''; editorCanvas.style.width = ''; editorCanvas.style.height = ''; editorCanvas.style.transform = ''; editorCanvas.style.margin = '';
+      worldOverlay.style.width = ''; worldOverlay.style.height = '';
+      try { if (typeof layout === 'function') layout(); else { sharedRenderer.setSize(viewport.clientWidth, viewport.clientHeight); composer.setSize(viewport.clientWidth, viewport.clientHeight); } } catch (_) {}
+      try { if (typeof applyFx === 'function') applyFx(); } catch (_) {}
+    }
+  }
+  function drawSharedWorld(grade = {}, post = {}) {
+    if (!S.worldActive) activateWorld(true);
+    if (typeof applyFx === 'function') applyFx();
+    rp.camera = sharedCamera; dofPass.camera = sharedCamera;
+    const u = fin.uniforms;
+    u.ex.value = grade.expo == null ? 1 : grade.expo;
+    u.con.value = grade.contrast == null ? 1 : grade.contrast;
+    u.sat.value = (grade.sat == null ? 1 : grade.sat) * (post.sat == null ? 1 : post.sat);
+    u.vig.value = Math.max(grade.vig || 0, post.vig || 0);
+    u.grain.value = grade.grain || 0;
+    const gain = grade.gain || [1, 1, 1];
+    u.warm.value = Math.max(-1, Math.min(1, ((gain[0] || 1) - (gain[2] || 1)) * 2));
+    composer.render();
+    // The editor and World views are now rendered by this one canvas and one WebGL context.
+    return editorCanvas;
+  }
+  function clearWorldRoot() {
+    const dispose = obj => { obj.traverse?.(node => { if (node.geometry) node.geometry.dispose(); const mats = Array.isArray(node.material) ? node.material : [node.material]; mats.forEach(m => { if (m) { for (const k of ['map','normalMap','roughnessMap','metalnessMap','emissiveMap','aoMap','alphaMap','bumpMap','displacementMap']) if (m[k] && m[k].dispose) m[k].dispose(); m.dispose?.(); } }); }); };
+    for (const child of [...worldRoot.children]) { dispose(child); worldRoot.remove(child); }
+    sharedScene.fog = null; sharedScene.environment = null;
+  }
+  function getUv(faceDirVector, normal, uvAxis, projectionAxis, radius, sideLength) {
+    const totArcLength = 2 * Math.PI * radius / 4, centerLength = Math.max(sideLength - 2 * radius, 0), halfArc = Math.PI / 4;
+    const n = normal.clone(); n[projectionAxis] = 0; n.normalize();
+    const arcUvRatio = 0.5 * totArcLength / (totArcLength + centerLength), arcAngleRatio = 1 - n.angleTo(faceDirVector) / halfArc;
+    return Math.sign(n[uvAxis]) === 1 ? arcAngleRatio * arcUvRatio : centerLength / (totArcLength + centerLength) + arcUvRatio + arcUvRatio * (1 - arcAngleRatio);
+  }
+  class RoundedBoxGeometry extends THREE.BoxGeometry {
+    constructor(width=1,height=1,depth=1,segments=2,radius=0.1) {
+      const totalSegments = segments * 2 + 1; radius = Math.min(width/2,height/2,depth/2,radius);
+      super(1,1,1,totalSegments,totalSegments,totalSegments); this.type='RoundedBoxGeometry';
+      this.parameters={width,height,depth,segments,radius};
+      const g=this.toNonIndexed(); this.index=null; this.attributes.position=g.attributes.position; this.attributes.normal=g.attributes.normal; this.attributes.uv=g.attributes.uv;
+      const pos=this.attributes.position.array, nor=this.attributes.normal.array, uv=this.attributes.uv.array;
+      const box=new THREE.Vector3(width,height,depth).divideScalar(2).subScalar(radius), point=new THREE.Vector3(), normal=new THREE.Vector3(), dir=new THREE.Vector3();
+      const faceTris=pos.length/6, halfSegmentSize=0.5/totalSegments;
+      for(let i=0,j=0;i<pos.length;i+=3,j+=2){
+        point.fromArray(pos,i); normal.copy(point); normal.x-=Math.sign(normal.x)*halfSegmentSize; normal.y-=Math.sign(normal.y)*halfSegmentSize; normal.z-=Math.sign(normal.z)*halfSegmentSize; normal.normalize();
+        pos[i]=box.x*Math.sign(point.x)+normal.x*radius; pos[i+1]=box.y*Math.sign(point.y)+normal.y*radius; pos[i+2]=box.z*Math.sign(point.z)+normal.z*radius;
+        nor[i]=normal.x; nor[i+1]=normal.y; nor[i+2]=normal.z;
+        switch(Math.floor(i/faceTris)){
+          case 0: dir.set(1,0,0); uv[j]=getUv(dir,normal,'z','y',radius,depth); uv[j+1]=1-getUv(dir,normal,'y','z',radius,height); break;
+          case 1: dir.set(-1,0,0); uv[j]=1-getUv(dir,normal,'z','y',radius,depth); uv[j+1]=1-getUv(dir,normal,'y','z',radius,height); break;
+          case 2: dir.set(0,1,0); uv[j]=1-getUv(dir,normal,'x','z',radius,width); uv[j+1]=getUv(dir,normal,'z','x',radius,depth); break;
+          case 3: dir.set(0,-1,0); uv[j]=1-getUv(dir,normal,'x','z',radius,width); uv[j+1]=1-getUv(dir,normal,'z','x',radius,depth); break;
+          case 4: dir.set(0,0,1); uv[j]=1-getUv(dir,normal,'x','y',radius,width); uv[j+1]=1-getUv(dir,normal,'y','x',radius,height); break;
+          case 5: dir.set(0,0,-1); uv[j]=getUv(dir,normal,'x','y',radius,width); uv[j+1]=1-getUv(dir,normal,'y','x',radius,height); break;
+        }
+      }
+    }
+  }
+  function mergeGeometries(geometries) {
+    const list = (geometries || []).filter(Boolean).map(g => g.index ? g.toNonIndexed() : g);
+    if (!list.length) return new THREE.BufferGeometry();
+    const names = Object.keys(list[0].attributes), out = new THREE.BufferGeometry();
+    for (const name of names) {
+      const attrs = list.map(g => g.attributes[name]); if (attrs.some(a => !a)) continue;
+      const itemSize = attrs[0].itemSize, Type = attrs[0].array.constructor;
+      const total = attrs.reduce((n,a)=>n+a.array.length,0), array = new Type(total); let offset=0;
+      for (const a of attrs) { array.set(a.array,offset); offset += a.array.length; }
+      out.setAttribute(name,new THREE.BufferAttribute(array,itemSize,attrs[0].normalized));
+    }
+    out.computeBoundingBox(); out.computeBoundingSphere(); return out;
+  }
   async function part(name) { return S.cache[name] || (S.cache[name] = await api.text('town/engine/' + name)); }
   async function assemble(ep) {
-    const head = await part('head.html'), eng = []; for (const n of ENGINE) eng.push([n, await part(n)]);
+    const eng = []; for (const n of ENGINE) eng.push([n, await part(n)]);
     const src = Object.keys(ep.files).sort().map(n => [n, ep.files[n]]);
     const pieces = [['(words)', 'const WORDS_JSON = ' + JSON.stringify(ep.words) + ';'], ...eng, ...src];
-    for (const [n, code] of [...eng, ...src]) { try { new AsyncFn(code); } catch (e) { fail('Syntax error in ' + n + ': ' + e.message); } }
-    const js = pieces.map(p => p[1]).join('\n') + '\nwindow.__scope = c => eval(c);\n';
-    const map = []; let line = 0; for (const [n, code] of pieces) { const l = code.split('\n').length; map.push({ file: n, from: line + 1, to: line + l }); line += l; }
-    return { html: head + js + '\n</script></body></html>\n', map, headLines: head.split('\n').length - 1 };
+    const code = pieces.map(p => p[1]).join('\n');
+    try { new AsyncFn('THREE','renderer','scene','cam','worldRoot','renderShared','RoundedBoxGeometry','mergeGeometries','GLTFLoader','__VW','__VH','SOURCE_MAP', code + '\nreturn true;'); }
+    catch (e) { fail('Engine/episode syntax error: ' + e.message); }
+    let line=0; const map=[]; for (const [name, text] of pieces) { const len=text.split('\n').length; map.push({file:name,from:line+1,to:line+len}); line+=len; }
+    return { code, map };
   }
-  function mapErr(e, A) {
-    const where = ln0 => { const ln = ln0 - A.headLines, m = A.map.find(x => ln >= x.from && ln <= x.to); return m ? `${m.file}:${ln - m.from + 1}` : null; };
-    const stack = (e.stack || '').split('\n').slice(0, 6).map(l => l.replace(/about:srcdoc:(\d+):\d+/g, (all, n) => { const w = where(+n); return w ? w : all; })).join('\n');
-    const w0 = where(e.line); return (e.msg || e.message) + (w0 ? `  [${w0}]` : '') + (stack ? '\n' + stack : '');
-  }
-  function ensureIframe(w, h) {
-    if (S.iframe) S.iframe.remove();
-    const f = document.createElement('iframe'); f.style.cssText = `position:fixed;left:-30000px;top:0;width:${w}px;height:${h}px;border:0;pointer-events:none;`; f.setAttribute('aria-hidden', 'true'); document.body.appendChild(f); S.iframe = f; S.size = [w, h]; return f;
-  }
+  function setViewportSize(w,h) { setCanvasDimensions(w,h); }
+  function showViewport(show = true) { activateWorld(show); }
   async function loadEpisode(ep, size) {
-    const id = ++S.loadId, [w, h] = size || S.size, A = await assemble(ep); S.ep = ep; S.A = A; S.out = null;
-    const f = ensureIframe(w, h); f.srcdoc = A.html; const t0 = Date.now();
-    while (true) {
-      await sleep(120); if (id !== S.loadId) fail('superseded by a newer load');
-      const win = f.contentWindow; if (!win) continue;
-      if (win.__errs && win.__errs.length) fail('Page error: ' + win.__errs.slice(0, 3).map(e => mapErr(e, A)).join(' | '));
-      if (win.ready === true) break;
-      if (Date.now() - t0 > 150000) fail('Timed out waiting for the town to build');
-    }
-    mirror(); return { duration: f.contentWindow.DURATION, words: ep.words.length, size: [w, h], files: Object.keys(ep.files) };
+    const id=++S.loadId, [w,h]=size||S.size, A=await assemble(ep); if(id!==S.loadId) fail('superseded by a newer load');
+    S.ep=ep; S.A=A; S.out=null; S.size=[w,h]; window.ready=false; delete window.renderAt; delete window.DURATION;
+    // Snapshot and hide the editor scene BEFORE World code changes its fog, environment or camera.
+    if (!S.worldActive) activateWorld(true);
+    setViewportSize(w,h); clearWorldRoot();
+    const sourceMap=A.map;
+    const makeRuntime = new AsyncFn('THREE','renderer','scene','cam','worldRoot','renderShared','RoundedBoxGeometry','mergeGeometries','GLTFLoader','__VW','__VH','SOURCE_MAP', A.code + `\nreturn { renderAt: window.renderAt, DURATION: window.DURATION, CUTS: window.CUTS || [], EVENTS: window.EVENTS || {}, PREVIEW_TIMES: window.PREVIEW_TIMES || [], __scope: code => eval(code), size: [__VW,__VH], scene: worldRoot };`);
+    try {
+      S.runtime = await makeRuntime(THREE, sharedRenderer, worldScene, sharedCamera, worldRoot, drawSharedWorld, RoundedBoxGeometry, mergeGeometries, THREE.GLTFLoader, w, h, sourceMap);
+      if (!S.runtime || typeof S.runtime.renderAt !== 'function') fail('The episode did not define renderAt(). Check 90_render.js.');
+      worldRoot.visible=true; S.runtime.renderAt(0); mirror();
+    } catch (error) { clearWorldRoot(); S.runtime=null; activateWorld(false); throw new Error(error.message || String(error)); }
+    if (window.Studio && typeof window.Studio.activateTown === 'function') window.Studio.activateTown(ep.slug);
+    window.dispatchEvent(new CustomEvent('blendr-world-loaded', { detail: { slug: ep.slug, duration: S.runtime.DURATION, size: [w,h], sharedScene: true, sharedRenderer: true } }));
+    return { duration:S.runtime.DURATION, words:ep.words.length, size:[w,h], files:Object.keys(ep.files), renderer:'shared', threeRevision:THREE.REVISION };
   }
-  const win = () => (S.iframe && S.iframe.contentWindow && S.iframe.contentWindow.renderAt ? S.iframe.contentWindow : fail('No episode loaded. Call town_episode_set or town_episode_load first.'));
+  const win = () => (S.runtime && S.runtime.renderAt ? S.runtime : fail('No World scene loaded. Call town_episode_set or town_episode_load first.'));
   function grab() {
-    const w = win(), c = w.document.getElementById('c'), o = w.document.getElementById('ov'), W = c.width, H = c.height;
-    if (!S.out || S.out.width !== W || S.out.height !== H) { S.out = document.createElement('canvas'); S.out.width = W; S.out.height = H; S.octx = S.out.getContext('2d', { alpha: false }); }
-    S.octx.drawImage(c, 0, 0); S.octx.drawImage(o, 0, 0, W, H); return S.out;
+    const W=editorCanvas.width,H=editorCanvas.height;
+    if(!S.out||S.out.width!==W||S.out.height!==H){S.out=document.createElement('canvas');S.out.width=W;S.out.height=H;S.octx=S.out.getContext('2d',{alpha:false});}
+    S.octx.drawImage(editorCanvas,0,0,W,H); if(worldOverlay.width===W&&worldOverlay.height===H) S.octx.drawImage(worldOverlay,0,0,W,H); return S.out;
   }
   const frameAt = t => { win().renderAt(t); return grab(); };
-
   // ---------------- contact sheets ----------------
   async function makeSheet(times, srcFn, { columns, cellW = 270, fmt = 'jpeg', quality = 0.86, labels = true, aspect }) {
     const n = times.length; columns = Math.max(1, Math.min(columns || Math.min(n, 6), n)); cellW = Math.min(cellW, Math.floor(1560 / columns));
@@ -145,7 +283,7 @@
   }
   async function runRender(job, o) {
     const ep = S.ep, W = o.width, H = o.height, fps = o.fps;
-    if (!S.iframe || S.size[0] !== W || S.size[1] !== H) { job.phase = 'loading town at ' + W + 'x' + H; await loadEpisode(ep, [W, H]); }
+    if (S.size[0] !== W || S.size[1] !== H) { job.phase = 'rebuilding shared scene at ' + W + 'x' + H; await loadEpisode(ep, [W, H]); }
     const w = win(), dur = w.DURATION, start = o.start || 0, end = Math.min(o.end ?? dur, dur), n = Math.max(1, Math.round((end - start) * fps));
     job.total = n; job.phase = 'encoding';
     const bitrate = Math.round((o.bitrate_mbps ?? (W * H > 1e6 ? 14 : 8)) * 1e6), codec = await pickVideoCodec(W, H, fps, bitrate);
@@ -181,12 +319,13 @@
     job.phase = 'writing file'; const bytes = mux.finish(), name = o.name.replace(/[^\w.-]+/g, '_').replace(/\.mp4$/i, '') + '.mp4';
     await api.put('town/exports/' + name, new Blob([bytes], { type: 'video/mp4' }));
     Object.assign(job, { state: 'done', phase: 'done', file: name, url: '/town/exports/' + name, mb: +(bytes.length / 1048576).toFixed(2), seconds: +((performance.now() - t0) / 1000).toFixed(1), duration: end - start, size: [W, H], fps, audio: audioNote, codec });
+    if (S.size[0] !== job.previewSize[0] || S.size[1] !== job.previewSize[1]) { await loadEpisode(ep, job.previewSize); frameAt(Math.min(end, dur)); }
     say('🎬 Town render finished: ' + name); drawPanel();
   }
   function startRender(o) {
     if (S.job && S.job.state === 'running') fail('A town render is already running (' + S.job.name + ', ' + S.job.frame + '/' + S.job.total + ').');
-    const job = S.job = { id: Date.now().toString(36), name: o.name, state: 'running', phase: 'starting', frame: 0, total: 0, started: Date.now() };
-    runRender(job, o).catch(e => { job.state = 'error'; job.error = String(e.message || e); drawPanel(); }); return job;
+    const job = S.job = { id: Date.now().toString(36), name: o.name, state: 'running', phase: 'starting', frame: 0, total: 0, started: Date.now(), previewSize: [...S.size] };
+    runRender(job, o).catch(async e => { try { if (S.ep && (S.size[0] !== job.previewSize[0] || S.size[1] !== job.previewSize[1])) await loadEpisode(S.ep,job.previewSize); } catch (_) {} job.state = 'error'; job.error = String(e.message || e); drawPanel(); }); return job;
   }
   const jobInfo = j => !j ? 'No town render has been started yet.' : j.state === 'running' ? `running: ${j.phase} ${j.frame}/${j.total} frames (${j.fps_actual || 0} fps render speed)` : j.state === 'error' ? 'ERROR: ' + j.error : `done: ${j.file} · ${j.duration.toFixed(1)}s ${j.size.join('x')} @${j.fps}fps · ${j.mb} MB · rendered in ${j.seconds}s · ${j.audio} · play/download: ${location.origin}${j.url}`;
 
@@ -198,20 +337,10 @@
   const seek = (v, t) => new Promise(res => { const d = () => { v.removeEventListener('seeked', d); res(); }; v.addEventListener('seeked', d); v.currentTime = Math.min(t, Math.max(0, v.duration - 0.01)); });
 
   // ---------------- panel ----------------
-  let panel, pcv, pinfo, pslider;
-  function mirror() { try { if (!pcv || !S.iframe || !S.iframe.contentWindow.renderAt) return; const c = grab(); pcv.width = 180; pcv.height = Math.round(180 * c.height / c.width); pcv.getContext('2d').drawImage(c, 0, 0, pcv.width, pcv.height); } catch (e) {} }
-  function drawPanel() { if (!pinfo) return; const j = S.job; pinfo.textContent = (S.ep ? 'Episode: ' + S.ep.slug + ' · ' : 'No episode loaded · ') + jobInfo(j); }
-  function buildPanel() {
-    const b = document.createElement('button'); b.textContent = '🏙 Town'; b.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99999;background:#f09a33;color:#111;border:0;border-radius:6px;padding:6px 10px;font:700 12px system-ui;cursor:pointer;box-shadow:0 2px 8px #0008';
-    panel = document.createElement('div'); panel.hidden = true; panel.style.cssText = 'position:fixed;left:8px;bottom:44px;z-index:99999;width:230px;background:#292b32;color:#e1e3e8;border:1px solid #17191e;border-radius:8px;padding:8px;font:11px system-ui;box-shadow:0 4px 16px #000a';
-    pcv = document.createElement('canvas'); pcv.style.cssText = 'width:100%;background:#000;border-radius:4px;display:block'; pcv.width = 180; pcv.height = 320;
-    pslider = document.createElement('input'); pslider.type = 'range'; pslider.min = 0; pslider.max = 1000; pslider.value = 0; pslider.style.cssText = 'width:100%;margin-top:6px';
-    pslider.oninput = () => { try { const w = win(); w.renderAt(pslider.value / 1000 * w.DURATION); mirror(); } catch (e) {} };
-    pinfo = document.createElement('div'); pinfo.style.cssText = 'margin-top:6px;line-height:1.4;color:#aeb8c6;word-break:break-word'; pinfo.textContent = 'Waiting for Claude (town_help)…';
-    const links = document.createElement('a'); links.href = '/town/exports/'; links.target = '_blank'; links.style.cssText = 'color:#ffb866;display:block;margin-top:6px'; links.textContent = 'Latest video'; links.onclick = e => { if (S.job && S.job.url) links.href = S.job.url; else e.preventDefault(); };
-    panel.append(pcv, pslider, pinfo, links); b.onclick = () => { panel.hidden = !panel.hidden; mirror(); drawPanel(); };
-    document.body.append(panel, b); setInterval(drawPanel, 700);
-  }
+  function mirror() { try { if (S.worldActive) resizeViewport(); } catch (e) {} }
+  function drawPanel() { /* status is shown in the integrated World workspace */ }
+  function buildPanel() { /* The old floating Town popover is replaced by the editor's World workspace. */ }
+  addEventListener('resize', resizeViewport);
 
   // ---------------- MCP tools ----------------
   const T = [];
@@ -249,7 +378,7 @@
     for (const t of ts) { const c = frameAt(t), blob = await new Promise(r => c.toBlob(r, a.format === 'png' ? 'image/png' : 'image/jpeg', 0.9)); out.push({ type: 'image', data: await b64(blob), mimeType: blob.type }); } mirror(); return ok('frames at ' + ts.join(', ') + 's', ...out);
   });
   tool('town_contact_sheet', 'WATCH the loaded episode: renders frames at the fps YOU choose (e.g. 2 = a frame every 0.5 s; 8 for fast motion) into one labelled sheet image. Optionally narrow start/end or give explicit times. Use after every change.', { fps: Nx('frames per second to sample, default 2'), start: Nx('seconds'), end: Nx('seconds'), times: { type: 'array', items: { type: 'number' } }, columns: Nx('default 6'), cell_width: Nx('px per frame, default 270'), format: Sx('jpeg (default) or png'), labels: Bx('timestamp labels, default true') }, [], async a => {
-    const w = win(), ts = cap(times(a, w.DURATION, 2)), c0 = w.document.getElementById('c'), sh = await makeSheet(ts, async t => frameAt(t), { columns: a.columns, cellW: a.cell_width || 270, fmt: a.format, labels: a.labels !== false, aspect: c0.height / c0.width }); mirror();
+    const w = win(), ts = cap(times(a, w.DURATION, 2)), sh = await makeSheet(ts, async t => frameAt(t), { columns: a.columns, cellW: a.cell_width || 270, fmt: a.format, labels: a.labels !== false, aspect: S.size[1] / S.size[0] }); mirror();
     return ok(`Contact sheet: ${ts.length} frames (${ts[0]}s → ${ts[ts.length - 1]}s), episode duration ${w.DURATION.toFixed(2)}s.`, img(sh));
   });
   tool('town_eval', 'Escape hatch: run JavaScript INSIDE the town engine scope (sees scene, TOWN, ACTORS, SHOTS, WORDS, GRADE, TIME, setTime, key, makeR6, …). Wrap with return. Example: return Object.keys(TOWN.shots)', { code: Sx('function body; may use await') }, ['code'], async a => {
@@ -290,7 +419,7 @@
     const B = window.BlendrMCP; if (!B || !Array.isArray(B.tools)) return false;
     for (const t of T) { const i = B.tools.findIndex(x => x.name === t.name); if (i >= 0) B.tools[i] = t; else B.tools.push(t); } return true;
   }
-  window.TownStudio = { tools: T, state: S, api, loadEpisode, readEpisode, frameAt, grab, mixAudio, alignWords, runRender, startRender };
+  window.TownStudio = { tools: T, state: S, api, loadEpisode, readEpisode, frameAt, grab, mixAudio, alignWords, runRender, startRender, showViewport, resizeViewport, mirror, renderShared: drawSharedWorld, setViewportSize, worldRoot, sharedScene, sharedRenderer, sharedCamera, THREE };
   if (!register()) console.warn('Town Studio: BlendrMCP not found, tools not registered');
   const mk = () => { try { buildPanel(); } catch (e) { console.warn(e); } }; if (document.body) mk(); else addEventListener('DOMContentLoaded', mk);
   console.log('Town Studio: ' + T.length + ' tools registered');

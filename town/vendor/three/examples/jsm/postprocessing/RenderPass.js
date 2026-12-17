@@ -1,7 +1,7 @@
 import {
 	Color
 } from 'three';
-import { Pass } from './Pass.js';
+import { Pass } from 'three/addons/postprocessing/Pass.js';
 
 /**
  * This class represents a render pass. It takes a camera and a scene and produces

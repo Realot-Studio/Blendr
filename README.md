@@ -1,22 +1,51 @@
-# Blendr Studio + Town Studio
+# Blendr Studio — unified 3D and video editor
 
-Your editor, with the Roblox-style "In This Town" engine built in. Claude builds, watches and renders town videos through the editor's MCP connection.
+Blendr Studio is one browser app with one MCP connection. The standard 3D editor and World story/video systems share one live Three.js scene graph, renderer, WebGL context, editor camera and post-processing pipeline. All capabilities are exposed through one editor UI and one AI action gateway. The World workspace exposes scene, character, source-code, audio, camera/mood, review, render and export controls. The AI Rules workspace contains editable instructions that the AI must read on every new connection.
 
-## First run (2 minutes)
-1. Install Node.js 18+ (https://nodejs.org) if you do not have it.
-2. Double-click **START.bat** (Windows) or run **./start.sh** (Mac/Linux). Your browser opens http://localhost:8765/index.html. Use Chrome or Edge.
-3. In the editor open the **MCP** tab and press **Connect** (same as before). Give Claude the connection URL.
-4. In Claude, load the **blendr-town-studio** skill (in `skill/`). Ask for a video. That is all.
+## Start the app
 
-Keep the START window open while you work. The orange **Town** button (bottom-left) shows what Claude is rendering. Finished videos are in `town/exports/`.
+1. Install Node.js 18 or later.
+2. Start the local server with **START.bat** (Windows) or `./start.sh` (Mac/Linux).
+3. Open `http://localhost:8765/index.html` in Chrome or Edge.
+4. Open **MCP** and connect. The AI receives only `studio_brief` and `studio_action`; it must call `studio_brief` first on every new connection.
+5. Use **World** for the built-in story/video engine and **AI Rules** to edit the instructions the AI reads.
 
-## Editor and engine share the avatars
-The editor and the town engine use the same R6 characters: hair, clothes, accessories, 47 face expressions, 24 outfit presets and a ready-made cast. `town/engine/20_r6.js` is the one source file; after you edit it run `node town/sync-r6.mjs` to copy it into `index.html`. Claude knows it can use both sides (see `town/docs/GUIDE.md`).
+Keep the local server running while saving scenes or rendering. Finished World videos are stored in `town/exports/`.
 
-## What is where
-- `index.html` the editor (same as before + `town_*` tools). `town/` everything the town needs (three.js, fonts, music, engine): **nothing to upload again**.
-- `town/episodes/<name>/` Claude's stories (`src/*.js`, `voice/words.json`). Put the ElevenLabs file at `voice/voice.mp3`.
-- `town/exports/` finished mp4 files. `skill/` the Claude skill.
-- Rendering uses your GPU through WebCodecs (H.264 + AAC), so it is much faster than the cloud sandbox. Keep the tab open; it may be in the background.
+## Main workspaces
 
-Third-party: three.js (MIT), Poppins font (SIL OFL). Your kit's music bed is included for your own videos.
+- **Layout / Animate / Rigging / Face / Materials / Camera / Render / Assets / Scenes / Movie** — the original 3D editor's creation and animation tools.
+- **World** — create/open story scenes; preview and scrub; change a mood; add R6 characters; edit episode JavaScript; write narration; upload and align voice; select music; generate contact sheets; render MP4; inspect the actual MP4; present or delete exports; read the complete engine catalog.
+- **AI Rules** — edit, add, import, export and save the named skill and video requirement Markdown files.
+- **MCP** — a single connection with one mandatory briefing tool and one action router.
+
+## Owner-editable AI instructions
+
+These files are the source of truth and are re-read from disk for each new MCP connection:
+
+- `studio-brief/02_STUDIO_SKILL.md` — named skill: Blendr Studio workflow and tool-use rules.
+- `studio-brief/01_VIDEO_REQUIREMENTS.md` — visual style, story/pacing and production requirements.
+
+Edit them directly or in the app's **AI Rules** workspace. Files are saved locally in `studio-brief/`. The `skill/blendr-town-studio/SKILL.md` file is a portable copy of the one-connection skill summary.
+
+## JavaScript and animation
+
+`run_js` gives the AI direct JavaScript access to the active editor scene in either workspace. In World mode, `scene` adds objects to the World episode group while `editor.scene` exposes the complete editor scene; the `editor` API also exposes modeling, keyframe, camera, Movie Kit, and renderer functions. `script_add`, `script_list`, `script_toggle` and `script_remove` manage persistent per-frame animation scripts saved in `studio/scripts.json`. World episode JavaScript sources are editable in the World workspace under `town/episodes/<scene>/src/`.
+
+## Project structure
+
+- `index.html` — the editor application and inlined unified Studio layer.
+- `studio/studio.js` — unified UI, AI brief loader, action router and cross-scene script runner.
+- `town/town-bridge.js` — local-file bridge that runs World engine code against the editor's shared Three.js scene, renderer and camera.
+- `studio/build.mjs` — rebuilds the inlined World bridge and Studio UI, including shipped Markdown defaults, in `index.html`.
+- `studio-brief/` — owner-editable skill and video requirements.
+- `town/engine/` — World rendering and scene engine, including Poly Haven integration.
+- `town/episodes/` — editable World scene source, voice files and word timings.
+- `town/exports/` — rendered MP4 videos.
+- `town/music/` and `town/audio/` — audio assets.
+
+After editing `town/town-bridge.js`, `studio/studio.js` or shipped Markdown defaults, run `node studio/build.mjs` to rebuild the inlined app. After editing `town/engine/20_r6.js`, run `node town/sync-r6.mjs` and then `node studio/build.mjs`. Normal edits made in the AI Rules workspace are loaded from local disk on the next connection.
+
+## Rendering and architecture
+
+World video rendering uses the local device's GPU and browser video APIs; keep the editor tab open. Both the normal editor and World systems use the same Three.js r128 namespace, live `THREE.Scene`, `WebGLRenderer`, WebGL context, camera and post-processing composer. World-generated objects live under a group in the shared scene and appear in the editor object tree; top-level World objects can be selected and transformed with the standard gizmo. The PMREM environment generator creates a temporary helper scene only for environment-map baking, not a second interactive renderer. The World episode files remain editable source for its higher-level story/character/camera systems.

@@ -58,7 +58,7 @@ function skinMat(skin, tex) {
 }
 const texCache = new Map(), bodyMats = new Map();
 function rtex(key, w, h, draw) {   // cached premultiplied canvas texture (sRGB values decoded in SKIN_FRAG)
-  if (!texCache.has(key)) { const t = canTex(w, h, draw); t.colorSpace = THREE.NoColorSpace; t.premultiplyAlpha = true; texCache.set(key, t); }
+  if (!texCache.has(key)) { const t = canTex(w, h, draw); if (THREE.NoColorSpace) t.colorSpace = THREE.NoColorSpace; else if (THREE.LinearEncoding) t.encoding = THREE.LinearEncoding; t.premultiplyAlpha = true; texCache.set(key, t); }
   return texCache.get(key);
 }
 const bodyMat = (skin, key, tex) => { const k = skin + '|' + key; if (!bodyMats.has(k)) bodyMats.set(k, skinMat(skin, tex)); return bodyMats.get(k); };

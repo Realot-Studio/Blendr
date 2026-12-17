@@ -5,9 +5,9 @@ import {
 	Vector2,
 	WebGLRenderTarget
 } from 'three';
-import { CopyShader } from '../shaders/CopyShader.js';
-import { ShaderPass } from './ShaderPass.js';
-import { ClearMaskPass, MaskPass } from './MaskPass.js';
+import { CopyShader } from 'three/addons/shaders/CopyShader.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { ClearMaskPass, MaskPass } from 'three/addons/postprocessing/MaskPass.js';
 
 /**
  * Used to implement post-processing effects in three.js.

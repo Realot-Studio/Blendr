@@ -17,4 +17,4 @@ window.CUTS = SHOTS.slice(1).map(s => s.t0);
 window.EVENTS = { cuts: window.CUTS, duration: DURATION, words: WORDS.length, sfx: [] };
 window.PREVIEW_TIMES = SHOTS.map(s => (s.t0 + s.t1) / 2);
 enrichMaterials();
-document.fonts.load('700 64px Poppins').then(() => { window.renderAt(0); window.ready = true; });
+await document.fonts.load('700 64px Poppins'); window.renderAt(0); window.ready = true;

@@ -1,11 +1,8 @@
 // ---------- core: renderer, helpers, sun + sky, materials, canvas textures (units = Roblox studs, R6 adult = 5.2) ----------
-const VW = innerWidth, VH = innerHeight, S = VW / 1080;   // S: px scale vs the 1080x1920 spec
-const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: false, preserveDrawingBuffer: true });
-renderer.setPixelRatio(1); renderer.setSize(VW, VH, false);
-renderer.outputColorSpace = THREE.SRGBColorSpace;
+const VW = __VW, VH = __VH, S = VW / 1080;   // Render dimensions supplied by the one Blendr viewport.
+// renderer, scene and cam are the editor's shared WebGLRenderer, THREE.Scene proxy and PerspectiveCamera.
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const scene = new THREE.Scene();
-const cam = new THREE.PerspectiveCamera(60, VW / VH, 0.05, 2500);
+cam.fov = 60; cam.aspect = VW / VH; cam.near = 0.05; cam.far = 2500; cam.updateProjectionMatrix();
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -125,7 +122,7 @@ const ball = (r, mat, x, y, z, parent) => mesh(new THREE.SphereGeometry(r, 24, 1
 // canvas textures (exact text, sRGB)
 function canTex(w, h, draw, rx = 1, ry = 1) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); draw(g, w, h);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const t = new THREE.CanvasTexture(c); if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace; else if (THREE.sRGBEncoding) t.encoding = THREE.sRGBEncoding; t.anisotropy = 8;
   if (rx !== 1 || ry !== 1) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); }
   return t;
 }
