@@ -1,0 +1,39 @@
+// Blendr Studio · Babylon — boot sequence.
+import { app, bus, status } from './core/app.js';
+import { initPivotCursor } from './core/pivots.js';
+import { $ } from './core/dom.js';
+import { initEngine, startRenderLoop } from './engine/engine.js';
+import { initEnvironment, ground } from './engine/environment.js';
+import { initFilm, applyFilm } from './engine/film.js';
+import { initGizmos } from './engine/gizmos.js';
+import { initSelection } from './scene/selection.js';
+import { buildShell } from './ui/shell.js';
+import { initOutliner } from './ui/outliner.js';
+import { initToolbar } from './ui/toolbar.js';
+import { initMenus } from './ui/menus.js';
+import { initPicking } from './ui/picking.js';
+import { initTimelineUI } from './ui/timeline-ui.js';
+import { tick, go } from './anim/tracks.js';
+import { buildDefaultScene } from './scene/defaults.js';
+import { hooks } from './project/project.js';
+import { eulerizeBones } from './rig/rig.js';
+import { solveLive } from './rig/ik.js';
+import './ui/panels/index.js';
+import './sequencer/sequencer.js';
+import './audio/audio.js';
+import { initHistory } from './core/history.js';
+
+async function boot() {
+  initEngine($('#vp')); initPivotCursor();
+  initEnvironment(); app.groundId = ground.metadata.id;
+  initFilm(); initSelection(); initGizmos();
+  buildShell(); initOutliner(); initToolbar(); initMenus(); initPicking(); initTimelineUI();
+  hooks.defaultScene = buildDefaultScene;
+  await buildDefaultScene();
+  go(0);
+  initHistory();
+  startRenderLoop(dt => { tick(dt); solveLive(); eulerizeBones(); applyFilm(); });
+  bus.emit('hierarchy'); bus.emit('selection', null); window.__blendr = { app, ready: true };
+  status('Ready — Add ▸ shapes, lights, cameras; press Space to play');
+}
+boot().catch(e => { console.error(e); window.__blendr = { error: String(e.stack || e) }; document.body.append(Object.assign(document.createElement('pre'), { textContent: 'Boot failed:\n' + (e.stack || e), style: 'position:fixed;inset:20px;color:#f88;background:#000a;z-index:99;padding:12px;overflow:auto' })); });

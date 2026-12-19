@@ -1,0 +1,3530 @@
+[
+  {
+    "name": "studio.get_state",
+    "description": "Return the active project, timeline, selection, camera, and a full summary of editor objects.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.list_objects",
+    "description": "List all editor objects with ids, hierarchy, transforms, type and mesh topology.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "Optional object kind filter."
+        },
+        "includeHelpers": {
+          "type": "boolean",
+          "description": "Include helper and hidden objects."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.add_object",
+    "description": "Create an object in the scene. Supported types include primitives, camera, light, group, empty, character, prop, particle effect, title and caption.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Object type or primitive name: cube, sphere, cylinder, cone, capsule, torus, knot, ico, disc, ring, tube, plane, camera, light, sun, point, spot, group, empty, character, prop, fx, title, caption."
+        },
+        "name": {
+          "type": "string",
+          "description": "Optional object name."
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "description": "X, Y, Z"
+          },
+          "description": "Optional position vector [x,y,z]."
+        },
+        "color": {
+          "type": "string",
+          "description": "Optional material or light color in #RRGGBB format."
+        },
+        "options": {
+          "type": "object",
+          "description": "Optional type-specific settings such as light type, prop type, title text, or character rig option."
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.select_object",
+    "description": "Select a scene object by its stable id or exact name.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Object id or name."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.duplicate_object",
+    "description": "Duplicate an object and its supported child hierarchy.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Source object id or name."
+        },
+        "offset": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "description": "X, Y, Z"
+          },
+          "description": "Position offset [x,y,z]."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.delete_object",
+    "description": "Delete an object and its dependent keyframes / rig data.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Object id or name."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.rename_object",
+    "description": "Rename a scene object.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Object id or name."
+        },
+        "name": {
+          "type": "string",
+          "description": "New object name."
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.set_transform",
+    "description": "Set object transform. Rotation values are degrees. Omitted components remain unchanged.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Object id or name."
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "description": "X, Y, Z"
+          },
+          "description": "Position [x,y,z]."
+        },
+        "rotationDeg": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "description": "Degrees"
+          },
+          "description": "Euler rotation in degrees [x,y,z]."
+        },
+        "scale": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "description": "Scale"
+          },
+          "description": "Scale [x,y,z]."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.set_visible",
+    "description": "Show or hide an object and its children.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Object id or name."
+        },
+        "visible": {
+          "type": "boolean",
+          "description": "True to show; false to hide."
+        }
+      },
+      "required": [
+        "id",
+        "visible"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.set_parent",
+    "description": "Reparent an object while preserving its world transform.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Child object id or name."
+        },
+        "parentId": {
+          "type": "string",
+          "description": "Parent object id/name, or empty string to unparent."
+        }
+      },
+      "required": [
+        "id",
+        "parentId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.set_property",
+    "description": "Set an inspector property or key it at a frame. Numeric values interpolate; text and boolean values use step keys.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Object id or name."
+        },
+        "sub": {
+          "type": "string",
+          "description": "Optional base: empty, light, camera, material, title, opt, meta."
+        },
+        "path": {
+          "type": "string",
+          "description": "Dot path relative to base, e.g. intensity, roughness, position.y."
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "object"
+            },
+            {
+              "type": "array"
+            }
+          ],
+          "description": "JSON-compatible inspector value. If frame is set, numbers interpolate and strings/booleans are held as discrete step keys."
+        },
+        "frame": {
+          "type": "integer",
+          "description": "Optional frame to key the value at instead of setting only the current value."
+        },
+        "interpolation": {
+          "type": "string",
+          "description": "Key interpolation: smooth, linear, step, bounce, elastic.",
+          "enum": [
+            "smooth",
+            "linear",
+            "step",
+            "bounce",
+            "elastic"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "value"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "model.subdivide",
+    "description": "Subdivide a selected rigid mesh into four triangles per source triangle per level (1\u20133 levels).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Mesh id/name; defaults to current selection."
+        },
+        "levels": {
+          "type": "integer",
+          "description": "Subdivision levels (1\u20133).",
+          "default": 1
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "model.recalculate_normals",
+    "description": "Recalculate smooth vertex normals for a mesh.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Mesh id/name; defaults to current selection."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "model.set_shading",
+    "description": "Switch a mesh to flat or smooth shading.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Mesh id/name; defaults to current selection."
+        },
+        "mode": {
+          "type": "string",
+          "description": "Shading mode.",
+          "enum": [
+            "flat",
+            "smooth"
+          ]
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "model.mirror",
+    "description": "Create a mirrored duplicate along X, Y, or Z.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Mesh id/name; defaults to current selection."
+        },
+        "axis": {
+          "type": "string",
+          "description": "Mirror axis.",
+          "enum": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "offset": {
+          "type": "number",
+          "description": "Offset from source object.",
+          "default": 1.5
+        }
+      },
+      "required": [
+        "axis"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "model.apply_transforms",
+    "description": "Bake a mesh root transform into vertex positions.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Mesh id/name; defaults to current selection."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "model.mesh_info",
+    "description": "Return topology, vertex count, triangle count, and mesh material info.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Mesh id/name; defaults to current selection."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "uv.project",
+    "description": "Create actual UV coordinates using a seam-aware projection. Box atlas uses a six-face cross layout; sphere/cylinder split seams.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Mesh id/name; defaults to current selection."
+        },
+        "mode": {
+          "type": "string",
+          "description": "Projection mode.",
+          "enum": [
+            "box",
+            "sphere",
+            "cylinder",
+            "planar"
+          ]
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "uv.transform",
+    "description": "Scale, rotate, flip and offset an existing UV layout.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Mesh id/name; defaults to current selection."
+        },
+        "scaleU": {
+          "type": "number",
+          "description": "U scale.",
+          "default": 1
+        },
+        "scaleV": {
+          "type": "number",
+          "description": "V scale.",
+          "default": 1
+        },
+        "offsetU": {
+          "type": "number",
+          "description": "U offset.",
+          "default": 0
+        },
+        "offsetV": {
+          "type": "number",
+          "description": "V offset.",
+          "default": 0
+        },
+        "rotateDeg": {
+          "type": "number",
+          "description": "Rotation around UV center in degrees.",
+          "default": 0
+        },
+        "flipU": {
+          "type": "boolean",
+          "description": "Flip horizontally."
+        },
+        "flipV": {
+          "type": "boolean",
+          "description": "Flip vertically."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "uv.get_layout",
+    "description": "Return UV availability, bounds and mesh topology for a mesh.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Mesh id/name; defaults to current selection."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "material.create",
+    "description": "Create a PBR material and optionally assign it to a mesh.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Material name."
+        },
+        "color": {
+          "type": "string",
+          "description": "Albedo color #RRGGBB."
+        },
+        "roughness": {
+          "type": "number",
+          "description": "Roughness 0\u20131.",
+          "default": 0.6
+        },
+        "metallic": {
+          "type": "number",
+          "description": "Metallic 0\u20131.",
+          "default": 0
+        },
+        "meshId": {
+          "type": "string",
+          "description": "Optional mesh id/name to receive it."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "material.set_properties",
+    "description": "Update PBR material scalar/color settings on a mesh.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Mesh id/name; defaults to current selection."
+        },
+        "properties": {
+          "type": "object",
+          "description": "Properties may include albedoColor, emissiveColor (#RRGGBB), roughness, metallic, alpha, emissiveIntensity, environmentIntensity, indexOfRefraction, backFaceCulling, clearCoatIntensity and sheenIntensity."
+        }
+      },
+      "required": [
+        "properties"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "texture.generate",
+    "description": "Generate an offline PNG procedural texture asset and optionally assign it to the selected mesh PBR slot.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Pattern type.",
+          "enum": [
+            "checker",
+            "grid",
+            "stripes",
+            "gradient",
+            "noise",
+            "brick",
+            "wood",
+            "fabric",
+            "stone",
+            "metal"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "description": "Optional asset name."
+        },
+        "colorA": {
+          "type": "string",
+          "description": "First color #RRGGBB."
+        },
+        "colorB": {
+          "type": "string",
+          "description": "Second color #RRGGBB."
+        },
+        "size": {
+          "type": "integer",
+          "description": "Texture dimensions (64\u20132048).",
+          "default": 1024
+        },
+        "scale": {
+          "type": "integer",
+          "description": "Pattern density (1\u201364).",
+          "default": 8
+        },
+        "seed": {
+          "type": "integer",
+          "description": "Noise seed.",
+          "default": 12
+        },
+        "slot": {
+          "type": "string",
+          "description": "PBR texture slot.",
+          "enum": [
+            "albedo",
+            "normal",
+            "metalRough",
+            "emissive",
+            "ao",
+            "opacity"
+          ]
+        },
+        "meshId": {
+          "type": "string",
+          "description": "Optional target mesh id/name."
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "texture.assign_asset",
+    "description": "Assign an imported/generated image asset to a PBR texture slot.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "meshId": {
+          "type": "string",
+          "description": "Target mesh id/name."
+        },
+        "slot": {
+          "type": "string",
+          "description": "Texture slot.",
+          "enum": [
+            "albedo",
+            "normal",
+            "metalRough",
+            "emissive",
+            "ao",
+            "opacity"
+          ]
+        },
+        "assetId": {
+          "type": "string",
+          "description": "Image asset id."
+        }
+      },
+      "required": [
+        "slot",
+        "assetId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "texture.clear_slot",
+    "description": "Clear a texture slot from a mesh material.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "meshId": {
+          "type": "string",
+          "description": "Target mesh id/name."
+        },
+        "slot": {
+          "type": "string",
+          "description": "Texture slot.",
+          "enum": [
+            "albedo",
+            "normal",
+            "metalRough",
+            "emissive",
+            "ao",
+            "opacity"
+          ]
+        }
+      },
+      "required": [
+        "slot"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "asset.list",
+    "description": "List imported images, audio files, and model assets.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "asset.import_image",
+    "description": "Import image bytes as a project asset. Supply base64 bytes without a data URL prefix.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "File name including extension."
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "Image MIME type such as image/png."
+        },
+        "base64": {
+          "type": "string",
+          "description": "Base64-encoded image bytes."
+        }
+      },
+      "required": [
+        "name",
+        "mimeType",
+        "base64"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "camera.create",
+    "description": "Create a scene camera, optionally positioned and aimed at a target.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Optional camera name."
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "description": "X,Y,Z"
+          },
+          "description": "Position [x,y,z]."
+        },
+        "target": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "description": "X,Y,Z"
+          },
+          "description": "Look-at target [x,y,z]."
+        },
+        "fovDeg": {
+          "type": "number",
+          "description": "Field of view in degrees.",
+          "default": 50
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "camera.activate",
+    "description": "Set a camera active for preview and render.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Camera id/name."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "camera.cut",
+    "description": "Create a camera cut at a frame.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Camera id/name."
+        },
+        "frame": {
+          "type": "integer",
+          "description": "Cut frame; defaults to playhead."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "camera.move",
+    "description": "Generate keyframed camera motion.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Camera id/name."
+        },
+        "type": {
+          "type": "string",
+          "description": "Camera move type.",
+          "enum": [
+            "orbit",
+            "dolly_in",
+            "dolly_out",
+            "truck",
+            "crane_up",
+            "crane_down",
+            "pan",
+            "shake",
+            "push_to_target"
+          ]
+        },
+        "start": {
+          "type": "integer",
+          "description": "Start frame."
+        },
+        "length": {
+          "type": "integer",
+          "description": "Move length in frames.",
+          "default": 72
+        },
+        "amount": {
+          "type": "number",
+          "description": "Move strength.",
+          "default": 1
+        },
+        "targetId": {
+          "type": "string",
+          "description": "Optional look-at target id/name."
+        }
+      },
+      "required": [
+        "id",
+        "type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "lighting.create",
+    "description": "Create a point, spot, or sun light.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Light type.",
+          "enum": [
+            "sun",
+            "point",
+            "spot"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "description": "Optional name."
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "description": "X,Y,Z"
+          },
+          "description": "Light position."
+        },
+        "color": {
+          "type": "string",
+          "description": "Light color #RRGGBB."
+        },
+        "intensity": {
+          "type": "number",
+          "description": "Light intensity."
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "lighting.apply_preset",
+    "description": "Apply a cinematic world and lighting setup.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "preset": {
+          "type": "string",
+          "description": "Lighting preset.",
+          "enum": [
+            "day",
+            "golden_hour",
+            "sunset",
+            "dusk",
+            "night",
+            "overcast",
+            "foggy",
+            "noir",
+            "studio"
+          ]
+        }
+      },
+      "required": [
+        "preset"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "animation.set_frame",
+    "description": "Move the playhead to a frame.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "frame": {
+          "type": "number",
+          "description": "Frame number."
+        }
+      },
+      "required": [
+        "frame"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "animation.play",
+    "description": "Start timeline playback.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "animation.pause",
+    "description": "Pause timeline playback.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "animation.set_range",
+    "description": "Set frame range and duration.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "integer",
+          "description": "Start frame."
+        },
+        "end": {
+          "type": "integer",
+          "description": "End frame."
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "animation.set_fps",
+    "description": "Set timeline frame rate.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "fps": {
+          "type": "integer",
+          "description": "FPS (1\u2013120)."
+        }
+      },
+      "required": [
+        "fps"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "animation.keyframe_set",
+    "description": "Create or replace a keyframe. Numeric values interpolate; text and boolean values are held as step keys.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Object id/name, or \"film\"."
+        },
+        "sub": {
+          "type": "string",
+          "description": "Optional base name: light, camera, material, title, opt, meta."
+        },
+        "path": {
+          "type": "string",
+          "description": "Dot path of numeric property."
+        },
+        "frame": {
+          "type": "integer",
+          "description": "Frame; defaults to playhead."
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional value; omit to capture the current property value."
+        },
+        "interpolation": {
+          "type": "string",
+          "description": "Interpolation.",
+          "enum": [
+            "smooth",
+            "linear",
+            "step",
+            "bounce",
+            "elastic"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "animation.keyframe_delete",
+    "description": "Delete a keyframe for a property at a frame.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Object id/name, or \"film\"."
+        },
+        "sub": {
+          "type": "string",
+          "description": "Optional base name."
+        },
+        "path": {
+          "type": "string",
+          "description": "Property path."
+        },
+        "frame": {
+          "type": "integer",
+          "description": "Frame; defaults to playhead."
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "animation.keyframe_list",
+    "description": "List all keyframe tracks for an object, or all tracks when no id is supplied.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Optional object id/name."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "animation.key_selected",
+    "description": "Key the selected object position, rotation and scale at the current frame.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Optional object id/name; defaults to selected."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.create_armature",
+    "description": "Create a new armature root with a starter bone.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Armature name."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.auto_rig",
+    "description": "Run the built-in automatic rigging workflow on a character root.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character root id/name; defaults to selected."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.list_bones",
+    "description": "List bones and their ids from the current rigs.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "expression.apply",
+    "description": "Apply a built-in or saved facial expression to a character with compatible blendshapes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character/head id; defaults to selected."
+        },
+        "name": {
+          "type": "string",
+          "description": "Expression preset name."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Expression strength 0\u20131.",
+          "default": 1
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "expression.key",
+    "description": "Key an expression preset at a given frame.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character/head id; defaults to selected."
+        },
+        "name": {
+          "type": "string",
+          "description": "Expression preset name."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Expression strength.",
+          "default": 1
+        },
+        "frame": {
+          "type": "integer",
+          "description": "Frame; defaults to playhead."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "title.add",
+    "description": "Add a title card to the active camera at an optional frame range.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Main title text."
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Subtitle text."
+        },
+        "start": {
+          "type": "integer",
+          "description": "Fade start frame."
+        },
+        "end": {
+          "type": "integer",
+          "description": "Fade end frame."
+        },
+        "background_opacity": {
+          "type": "number",
+          "description": "Card background opacity 0\u20131.",
+          "default": 0.9
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "caption.add",
+    "description": "Add a camera-attached dialogue caption.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Caption text."
+        },
+        "start": {
+          "type": "integer",
+          "description": "Start frame."
+        },
+        "end": {
+          "type": "integer",
+          "description": "End frame."
+        },
+        "y": {
+          "type": "number",
+          "description": "Vertical position fraction.",
+          "default": 0.34
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "audio.import",
+    "description": "Import audio from base64 bytes and place a clip at the current playhead.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Audio file name."
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "Audio MIME type."
+        },
+        "base64": {
+          "type": "string",
+          "description": "Base64-encoded audio bytes."
+        }
+      },
+      "required": [
+        "name",
+        "mimeType",
+        "base64"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "audio.list_clips",
+    "description": "List audio clips on the timeline with positions, trims, volume and fades.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "sequencer.add_overlay",
+    "description": "Add an image overlay clip from an imported image asset.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "assetId": {
+          "type": "string",
+          "description": "Image asset id."
+        },
+        "start": {
+          "type": "integer",
+          "description": "Start frame."
+        },
+        "frames": {
+          "type": "integer",
+          "description": "Duration in frames.",
+          "default": 72
+        }
+      },
+      "required": [
+        "assetId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "sequencer.list_overlays",
+    "description": "List image overlay clips.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "render.capture_frame",
+    "description": "Render the requested frame as a PNG image and return it as MCP image content.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "frame": {
+          "type": "integer",
+          "description": "Frame number; defaults to playhead."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "render.storyboard",
+    "description": "Render a contact sheet of frames for visual review of the whole movie.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "frames": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "description": "Frame number"
+          },
+          "description": "Optional specific frame list."
+        },
+        "columns": {
+          "type": "integer",
+          "description": "Contact sheet columns (1\u20136).",
+          "default": 4
+        },
+        "width": {
+          "type": "integer",
+          "description": "Thumbnail width in pixels.",
+          "default": 320
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "render.export_png_sequence",
+    "description": "Render the complete output range to a ZIP of numbered PNG frames and return a hosted download link.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "render.export_video",
+    "description": "Render the complete output range to a WebM movie with timeline audio and return a hosted download link.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "realtime": {
+          "type": "boolean",
+          "description": "True for realtime timing; false for deterministic frame-by-frame rendering."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "project.get_data",
+    "description": "Return serialized scene, assets index, animation tracks, shots, film settings and project metadata as JSON.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "project.export",
+    "description": "Package the project and embedded assets as a .blendr archive and return a hosted download link.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "script.execute",
+    "description": "Execute a JavaScript script against the same Blendr scripting API available in the Script panel. The script can create, edit, animate, import supported data, and initiate renders. This is powerful: only connect trusted MCP clients.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "JavaScript code. Use the global Blendr object."
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.create_group",
+    "description": "Create a named transform group in the scene.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Group name."
+        },
+        "position": {
+          "type": "array",
+          "description": "Optional group position [x,y,z].",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.create_empty",
+    "description": "Create an editor Empty / transform locator.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Empty name."
+        },
+        "position": {
+          "type": "array",
+          "description": "Position [x,y,z].",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.duplicate_array",
+    "description": "Create a linear array of registered duplicates from a selected scene object.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Source object id or exact name."
+        },
+        "count": {
+          "type": "integer",
+          "description": "Number of copies (clamped by editor)."
+        },
+        "offset": {
+          "type": "array",
+          "description": "Per-copy positional offset [x,y,z].",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "model.create_prop",
+    "description": "Create a complete built-in movie prop (multi-mesh grouped asset).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Prop type returned by model.list_prop_types."
+        },
+        "name": {
+          "type": "string",
+          "description": "Optional object name."
+        },
+        "position": {
+          "type": "array",
+          "description": "World position [x,y,z].",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "rotationY": {
+          "type": "number",
+          "description": "Y rotation in degrees."
+        },
+        "scale": {
+          "type": "number",
+          "description": "Uniform scale."
+        },
+        "options": {
+          "type": "object",
+          "description": "Additional type-specific prop settings.",
+          "properties": {
+            "width": {
+              "type": "number",
+              "description": "Optional building or road width."
+            },
+            "height": {
+              "type": "number",
+              "description": "Optional building height."
+            },
+            "depth": {
+              "type": "number",
+              "description": "Optional building depth."
+            },
+            "length": {
+              "type": "number",
+              "description": "Optional road length."
+            },
+            "count": {
+              "type": "integer",
+              "description": "Optional fence post count."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "model.scatter_props",
+    "description": "Scatter a built-in prop type across a circular area.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Prop type."
+        },
+        "count": {
+          "type": "integer",
+          "description": "Number of props; maximum 200."
+        },
+        "radius": {
+          "type": "number",
+          "description": "Scatter radius."
+        },
+        "center": {
+          "type": "array",
+          "description": "Center [x,y,z].",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "minScale": {
+          "type": "number",
+          "description": "Minimum random uniform scale."
+        },
+        "maxScale": {
+          "type": "number",
+          "description": "Maximum random uniform scale."
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "model.create_water",
+    "description": "Create a translucent water surface mesh.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "type": "number",
+          "description": "Square water surface size."
+        },
+        "color": {
+          "type": "string",
+          "description": "Water color #RRGGBB."
+        },
+        "y": {
+          "type": "number",
+          "description": "Water surface height."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "model.list_prop_types",
+    "description": "List completed procedural movie prop types available to model.create_prop / model.scatter_props.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "fx.create_effect",
+    "description": "Create a ready-to-use particle effect: rain, snow, fire, smoke or sparks.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Particle effect name: rain, snow, fire, smoke, sparks."
+        },
+        "position": {
+          "type": "array",
+          "description": "Emitter position [x,y,z].",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "rate": {
+          "type": "number",
+          "description": "Emission rate multiplier."
+        },
+        "speed": {
+          "type": "number",
+          "description": "Particle speed multiplier."
+        },
+        "spread": {
+          "type": "number",
+          "description": "Emitter spread multiplier."
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "world.get_settings",
+    "description": "Read world sky, ambient light, fog, HDRI and grid settings.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "world.set_sky",
+    "description": "Set the procedural sky gradient; this clears the active HDR environment.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "top": {
+          "type": "string",
+          "description": "Upper sky color #RRGGBB."
+        },
+        "bottom": {
+          "type": "string",
+          "description": "Horizon / lower sky color #RRGGBB."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "world.set_fog",
+    "description": "Enable or disable linear world fog.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "False disables fog."
+        },
+        "color": {
+          "type": "string",
+          "description": "Fog color #RRGGBB."
+        },
+        "near": {
+          "type": "number",
+          "description": "Fog start distance."
+        },
+        "far": {
+          "type": "number",
+          "description": "Fog end distance."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "world.set_ambient",
+    "description": "Set ambient light intensity, ambient sky / ground tints and environment reflection intensity.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "intensity": {
+          "type": "number",
+          "description": "Ambient intensity 0\u20135."
+        },
+        "skyColor": {
+          "type": "string",
+          "description": "Ambient sky tint #RRGGBB."
+        },
+        "groundColor": {
+          "type": "string",
+          "description": "Ambient ground tint #RRGGBB."
+        },
+        "environmentIntensity": {
+          "type": "number",
+          "description": "Environment reflection intensity 0\u20135."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "world.clear_hdri",
+    "description": "Remove the loaded HDRI and restore the procedural sky.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "world.toggle_grid",
+    "description": "Toggle the editor viewport ground grid.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "film.get_settings",
+    "description": "Read cinematic grade, post-processing toggles, resolution and quality settings.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "film.set_properties",
+    "description": "Set cinematic film parameters (all are keyframeable through scene.set_property using id=\"film\").",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "properties": {
+          "type": "object",
+          "description": "Numeric film values. Supported keys: fade, exposure, contrast, warm, sat, bars, vig, grain, aber, bloom, bloomThreshold, dofFocus, dofFStop, dofFocal.",
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "properties"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "film.apply_grade",
+    "description": "Apply a finished cinematic grade preset.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "grade": {
+          "type": "string",
+          "description": "Preset: natural, warm_sunset, cold_blue, noir, vintage, dreamy, horror, cyberpunk or vivid."
+        }
+      },
+      "required": [
+        "grade"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "film.set_dof",
+    "description": "Enable or disable depth of field and configure focus distance, f-stop and focal length.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Enable depth of field."
+        },
+        "focus": {
+          "type": "number",
+          "description": "Focus distance."
+        },
+        "fStop": {
+          "type": "number",
+          "description": "Camera f-stop."
+        },
+        "focalLength": {
+          "type": "number",
+          "description": "Lens focal length in mm."
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "film.set_ssao",
+    "description": "Enable or disable screen-space ambient occlusion.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "True enables SSAO."
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "film.reset",
+    "description": "Reset cinematic film settings to defaults.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "camera.track_target",
+    "description": "Make a camera continuously aim at a target object.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Camera id or name."
+        },
+        "targetId": {
+          "type": "string",
+          "description": "Target object id or name; omit to clear tracking."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "camera.list_cuts",
+    "description": "List the movie camera cut / shot schedule.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "camera.remove_cut",
+    "description": "Remove the closest camera cut around a timeline frame.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "frame": {
+          "type": "number",
+          "description": "Timeline frame; defaults to current frame."
+        },
+        "tolerance": {
+          "type": "number",
+          "description": "Maximum frame distance from the requested frame."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "animation.save_clip",
+    "description": "Save the keyed animation of an object or rig subtree as a reusable named clip.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Root object or armature id / name."
+        },
+        "name": {
+          "type": "string",
+          "description": "New clip name."
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "animation.apply_clip",
+    "description": "Apply a saved animation clip to a compatible object / rig by matching descendant names.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Target object or armature id / name."
+        },
+        "name": {
+          "type": "string",
+          "description": "Saved clip name."
+        },
+        "frame": {
+          "type": "number",
+          "description": "Start frame."
+        },
+        "loops": {
+          "type": "integer",
+          "description": "Number of repetitions."
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "animation.delete_clip",
+    "description": "Delete a saved reusable animation clip.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Clip name."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "animation.list_clips",
+    "description": "List saved animation clips and animation clips imported with GLTF / GLB models.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "animation.generate_walk_cycle",
+    "description": "Generate a loopable walk cycle for the built-in auto-rigged humanoid bone naming convention.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / rig root id or name."
+        },
+        "start": {
+          "type": "number",
+          "description": "First keyframe."
+        },
+        "steps": {
+          "type": "integer",
+          "description": "Alternating pose count."
+        },
+        "stepFrames": {
+          "type": "integer",
+          "description": "Frame spacing between poses."
+        },
+        "swing": {
+          "type": "number",
+          "description": "Arm / leg angular swing in radians."
+        },
+        "bob": {
+          "type": "number",
+          "description": "Hip vertical bounce amplitude."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "animation.play_imported_clip",
+    "description": "Play a GLTF / GLB animation clip imported with a model.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Imported clip id."
+        },
+        "name": {
+          "type": "string",
+          "description": "Imported clip name alternative."
+        },
+        "loop": {
+          "type": "boolean",
+          "description": "Loop the clip."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.add_bone",
+    "description": "Create a bone in an existing armature.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "rigId": {
+          "type": "string",
+          "description": "Armature id."
+        },
+        "parentId": {
+          "type": "string",
+          "description": "Optional parent bone id; omit to parent to armature."
+        },
+        "name": {
+          "type": "string",
+          "description": "Bone name."
+        },
+        "position": {
+          "type": "array",
+          "description": "Local head position [x,y,z].",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "length": {
+          "type": "number",
+          "description": "Visual bone length."
+        }
+      },
+      "required": [
+        "rigId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.add_child_bone",
+    "description": "Create a child bone below the specified bone.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Parent bone id or name."
+        },
+        "length": {
+          "type": "number",
+          "description": "Optional child offset / bone length."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.add_sibling_bone",
+    "description": "Create a sibling bone beside an existing bone.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Reference bone id or name."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.set_bone_length",
+    "description": "Scale the first child bone offset to change the parent bone length.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Parent bone id or name."
+        },
+        "length": {
+          "type": "number",
+          "description": "New bone length."
+        }
+      },
+      "required": [
+        "id",
+        "length"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.rename_bone",
+    "description": "Rename a rig bone.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Bone id or name."
+        },
+        "name": {
+          "type": "string",
+          "description": "New bone name."
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.bind_mesh",
+    "description": "Bind an unskinned mesh to an armature using automatic distance-based weights.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "meshId": {
+          "type": "string",
+          "description": "Mesh id or name."
+        },
+        "rigId": {
+          "type": "string",
+          "description": "Armature id."
+        },
+        "power": {
+          "type": "number",
+          "description": "Distance weighting power."
+        },
+        "influences": {
+          "type": "integer",
+          "description": "Maximum influences (1\u20134)."
+        }
+      },
+      "required": [
+        "meshId",
+        "rigId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.unbind_mesh",
+    "description": "Remove skin weights and detach a mesh from its armature.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "meshId": {
+          "type": "string",
+          "description": "Skinned mesh id or name."
+        }
+      },
+      "required": [
+        "meshId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.normalize_weights",
+    "description": "Normalize each vertex skin-weight sum to 1.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "meshId": {
+          "type": "string",
+          "description": "Skinned mesh id or name."
+        }
+      },
+      "required": [
+        "meshId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.smooth_weights",
+    "description": "Smooth the skin weights across connected mesh vertices.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "meshId": {
+          "type": "string",
+          "description": "Skinned mesh id or name."
+        },
+        "passes": {
+          "type": "integer",
+          "description": "Smoothing passes."
+        }
+      },
+      "required": [
+        "meshId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.create_ik",
+    "description": "Create a CCD inverse-kinematics chain on a limb tip bone.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tipId": {
+          "type": "string",
+          "description": "Tip bone id or name (hand / foot)."
+        },
+        "length": {
+          "type": "integer",
+          "description": "Number of parent bones included."
+        }
+      },
+      "required": [
+        "tipId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.remove_ik",
+    "description": "Remove an IK chain by tip bone id or chain index.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tipId": {
+          "type": "string",
+          "description": "Tip bone id or name."
+        },
+        "index": {
+          "type": "integer",
+          "description": "IK chain index, when tipId is not supplied."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.flip_ik",
+    "description": "Reverse the bend direction of an IK chain.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "description": "IK chain index."
+        }
+      },
+      "required": [
+        "index"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.bake_ik_to_fk",
+    "description": "Bake an IK chain into ordinary FK rotation keys over the playback range and disable the IK chain.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "description": "IK chain index."
+        },
+        "step": {
+          "type": "integer",
+          "description": "Sample every N frames."
+        }
+      },
+      "required": [
+        "index"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.reset_pose",
+    "description": "Restore one bone subtree or the entire rig to its captured rest pose.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Optional bone or armature root id; when supplied, resets that bone subtree. Omit to reset all bones."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.capture_rest_pose",
+    "description": "Capture the current rest pose for all bones, or for a specified bone and its descendant bone chain.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Optional bone or armature root id; when supplied, captures the entire bone subtree."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.key_pose",
+    "description": "Insert rotation keys for a bone or all bones at the current frame.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Optional bone or armature root id; when supplied, keys that bone subtree."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.mirror_pose",
+    "description": "Mirror the current pose across the character local YZ plane.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Optional bone or armature root id; when supplied, mirrors that bone subtree."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rig.set_xray",
+    "description": "Toggle translucent x-ray display for skinned meshes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "True enables x-ray."
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "sequencer.remove_overlay",
+    "description": "Remove a title/image overlay clip from the movie sequencer.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Overlay clip id."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "sequencer.split_overlay",
+    "description": "Split a sequencer overlay at a timeline frame.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Overlay clip id."
+        },
+        "frame": {
+          "type": "number",
+          "description": "Split frame; defaults to playhead."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "sequencer.duplicate_overlay",
+    "description": "Duplicate an overlay clip immediately after its current end.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Overlay clip id."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "sequencer.reorder_overlay",
+    "description": "Move an overlay one layer up or down.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Overlay clip id."
+        },
+        "direction": {
+          "type": "string",
+          "description": "up or down."
+        }
+      },
+      "required": [
+        "id",
+        "direction"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "audio.remove_clip",
+    "description": "Remove an audio clip from the movie timeline.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Audio clip id."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "audio.split_clip",
+    "description": "Split an audio clip at a timeline frame.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Audio clip id."
+        },
+        "frame": {
+          "type": "number",
+          "description": "Split frame; defaults to playhead."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "audio.duplicate_clip",
+    "description": "Duplicate an audio clip immediately after its current end.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Audio clip id."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "audio.update_clip",
+    "description": "Update audio clip edit settings.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Audio clip id."
+        },
+        "properties": {
+          "type": "object",
+          "description": "Allowed keys: start, inPoint, outPoint, volume, pitch, speed, fadeIn, fadeOut, mute, name.",
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "id",
+        "properties"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "render.get_settings",
+    "description": "Read render dimensions, video bitrate, fps and frame range.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "render.set_settings",
+    "description": "Set render output resolution, quality bitrate and/or frames per second.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "description": "Output width 160\u20137680."
+        },
+        "height": {
+          "type": "integer",
+          "description": "Output height 90\u20134320."
+        },
+        "qualityMbps": {
+          "type": "number",
+          "description": "Video bitrate from 1 to 60 Mbps."
+        },
+        "fps": {
+          "type": "integer",
+          "description": "Timeline and render frame rate (1\u2013120)."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "library.status",
+    "description": "Check Sketchfab search/download authorization and Poly Haven library availability.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "library.sketchfab_connect",
+    "description": "Connect Sketchfab search and metadata using the user API token.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "apiToken": {
+          "type": "string",
+          "description": "Sketchfab API token from Settings \u2192 Password & API. Used for search and metadata, not model downloads."
+        }
+      },
+      "required": [
+        "apiToken"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "library.sketchfab_set_oauth_token",
+    "description": "Authorize Sketchfab model downloads with a user OAuth2 access token (different from the API token). Token stays in the editor session memory.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "oauthAccessToken": {
+          "type": "string",
+          "description": "Sketchfab user OAuth2 access token."
+        }
+      },
+      "required": [
+        "oauthAccessToken"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "library.sketchfab_disconnect",
+    "description": "Disconnect Sketchfab and clear API / OAuth access tokens from the editor session.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "library.search_sketchfab",
+    "description": "Search Sketchfab models and return names, metadata and thumbnail URLs. Model download requires a separate OAuth2 token. For each candidate, call library.preview_thumbnail with its thumbnailUrl so the AI can inspect the actual image before choosing an import.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Search phrase."
+        },
+        "sortBy": {
+          "type": "string",
+          "description": "Sort: -relevance, -likeCount, -viewCount or -publishedAt."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum results 1\u201324."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "library.get_sketchfab_model",
+    "description": "Retrieve detailed Sketchfab metadata for a model UID, including downloadable status, author, license and thumbnail.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "modelId": {
+          "type": "string",
+          "description": "32-character Sketchfab model UID."
+        }
+      },
+      "required": [
+        "modelId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "library.search_polyhaven",
+    "description": "Search Poly Haven HDRIs, 3D models or PBR textures. Returns metadata and thumbnails. These assets are CC0. For each candidate, call library.preview_thumbnail with its thumbnailUrl; call library.get_polyhaven_files to compare available maps and resolutions before importing.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Asset type: hdris, models or textures."
+        },
+        "query": {
+          "type": "string",
+          "description": "Search phrase matched against name, category and tags."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum results 1\u201350."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "library.preview_thumbnail",
+    "description": "Fetch and return an actual image for an asset thumbnail so the AI can visually inspect it before import. The server returns the downloaded bytes as an MCP image content block, not just a URL.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "thumbnailUrl": {
+          "type": "string",
+          "description": "Thumbnail URL copied unchanged from a Sketchfab / Poly Haven search result."
+        },
+        "name": {
+          "type": "string",
+          "description": "Optional asset name for the image caption."
+        }
+      },
+      "required": [
+        "thumbnailUrl"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "library.import_polyhaven_asset",
+    "description": "Import a Poly Haven model, apply an HDRI to the world, or import and optionally assign a PBR texture set.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "assetId": {
+          "type": "string",
+          "description": "Poly Haven asset slug returned by library.search_polyhaven."
+        },
+        "type": {
+          "type": "string",
+          "description": "Asset type: models, hdris or textures."
+        },
+        "resolution": {
+          "type": "string",
+          "description": "Requested resolution: 1k, 2k, 4k, 8k where available."
+        },
+        "position": {
+          "type": "array",
+          "description": "Optional world position for imported 3D models.",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "meshId": {
+          "type": "string",
+          "description": "Optional target mesh id for assigning downloaded texture maps."
+        }
+      },
+      "required": [
+        "assetId",
+        "type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "library.import_sketchfab_url",
+    "description": "Import a Sketchfab model-page URL after verifying its downloadable status and user OAuth authorization.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Full Sketchfab model page URL, e.g. https://sketchfab.com/3d-models/model-name-<uid>."
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "library.import_model_url",
+    "description": "Import a direct URL to a GLB, GLTF, OBJ, STL or ZIP model file (CORS and host access must allow retrieval).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Direct HTTP(S) model file URL."
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.find_objects",
+    "description": "Find scene objects by case-insensitive name or object kind and return their IDs, transforms and mesh summaries.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Optional substring to match object names or object kinds."
+        },
+        "kind": {
+          "type": "string",
+          "description": "Optional exact kind filter, such as mesh, camera, light, bone or title."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "animation.get_property_value",
+    "description": "Read an inspector property at the current timeline frame. Use id=\"film\" for film-wide properties.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Object ID/name, or the literal \"film\"."
+        },
+        "sub": {
+          "type": "string",
+          "description": "Optional property owner such as light, camera, material, title, ps, opt, hinge, pivot, meta or bone."
+        },
+        "path": {
+          "type": "string",
+          "description": "Dot-separated property path, e.g. position.x, intensity, roughness or text."
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "lighting.create_three_point",
+    "description": "Create a cinematic three-point lighting rig (key, fill and rim spotlights) aimed at a scene point.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "center": {
+          "type": "array",
+          "description": "World-space aim point [x,y,z].",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "lighting.list_presets",
+    "description": "List the built-in cinematic lighting presets and their sky, sun, fog and film-grade settings.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "camera.create_from_view",
+    "description": "Create a new scene camera matching the current editor viewport position, target and field of view.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "camera.list_cameras",
+    "description": "List all scene cameras with stable IDs, transforms, object properties and whether each camera is currently active.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "library.get_polyhaven_asset",
+    "description": "Get one Poly Haven asset record plus its available download formats and resolutions.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "assetId": {
+          "type": "string",
+          "description": "Asset slug from library.search_polyhaven."
+        },
+        "type": {
+          "type": "string",
+          "description": "Asset type: hdris, models or textures."
+        }
+      },
+      "required": [
+        "assetId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "library.get_polyhaven_files",
+    "description": "Inspect the downloadable file tree for a Poly Haven asset, including available resolution, maps, format, file size and URL.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "assetId": {
+          "type": "string",
+          "description": "Poly Haven asset slug from library.search_polyhaven."
+        }
+      },
+      "required": [
+        "assetId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "library.refresh_polyhaven",
+    "description": "Clear cached Poly Haven asset indexes so the next search fetches the latest library listing.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Optional asset type: hdris, models or textures. Omit to refresh all."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.set_pivot_mode",
+    "description": "Set the selected object transform pivot to its object origin, its custom pivot or the global 3D cursor.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "description": "Pivot mode: origin, custom or cursor."
+        },
+        "id": {
+          "type": "string",
+          "description": "Optional object ID/name to select before changing the pivot mode."
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.set_custom_pivot",
+    "description": "Place the selected object custom pivot at an explicit world-space point. The object keeps its current visible position.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Scene object ID or exact name."
+        },
+        "position": {
+          "type": "array",
+          "description": "World-space pivot position [x,y,z].",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        }
+      },
+      "required": [
+        "id",
+        "position"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.set_3d_cursor",
+    "description": "Move the editor 3D Cursor to a world-space coordinate for cursor-based pivoting.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "position": {
+          "type": "array",
+          "description": "World-space cursor position [x,y,z].",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        }
+      },
+      "required": [
+        "position"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.cursor_to_selection",
+    "description": "Move the 3D Cursor to the selected object origin, or to the supplied object ID/name.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Optional object ID/name to select before moving the cursor."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "expression.list",
+    "description": "List built-in and user-saved facial expression presets.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "expression.list_morphs",
+    "description": "List morph targets / blendshapes on the supplied object subtree, or all scene meshes when id is omitted.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Optional character root / head / mesh ID or name."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "expression.save",
+    "description": "Save the current morph-target weights on a character subtree as a reusable named expression.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character root, head or mesh ID/name."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name for the saved expression preset."
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "expression.delete",
+    "description": "Delete a user-saved expression preset by name.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Saved expression name."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "expression.reset",
+    "description": "Reset morph-target influences to zero on the selected object subtree, or across all editor meshes if id is omitted.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Optional character root/head/mesh ID or name."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "expression.key_all_morphs",
+    "description": "Create keyframes for every morph target in the selected object subtree at a specified frame.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Optional character root/head/mesh ID or name."
+        },
+        "frame": {
+          "type": "integer",
+          "description": "Timeline frame; defaults to the current frame."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "studio.get_ui_inventory",
+    "description": "List every currently mounted editor tab, panel, menu action, toolbar, timeline and UI control, including hidden workspace tabs. Inspector controls vary by selected object type; re-query after changing selection.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ui.list_controls",
+    "description": "Discover all mounted UI controls including inspector fields, graph/timeline controls, menu actions, toolbar buttons, dropdown options and hidden tabs. Returns stable control IDs for ui.inspect_control, ui.set_control and ui.click_control.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "group": {
+          "type": "string"
+        },
+        "tab": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "includeHidden": {
+          "type": "boolean"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ui.inspect_control",
+    "description": "Inspect one control by ID, including its current value, label, group, tab, available options, constraints and whether it is clickable.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "controlId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "controlId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ui.set_control",
+    "description": "Set a mounted input, checkbox, range, color, text, number or dropdown control by the ID returned from ui.list_controls. The editor native change handlers are invoked so the same operation as the UI is performed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "controlId": {
+          "type": "string"
+        },
+        "value": {}
+      },
+      "required": [
+        "controlId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "ui.click_control",
+    "description": "Click a mounted button, menu action, tab or other clickable editor control by the ID returned from ui.list_controls. This invokes the editor control itself.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "controlId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "controlId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "graph.list_curves",
+    "description": "List animation graph curves and every keyframe for the selected object or an explicit object/film owner. Includes property path, values, interpolation and evaluated current value.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "graph.evaluate_curve",
+    "description": "Sample an animation graph curve across a frame range for plotting, preview or analysis.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "sub": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "from": {
+          "type": "number"
+        },
+        "to": {
+          "type": "number"
+        },
+        "samples": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "graph.add_keyframe",
+    "description": "Add a key to an animation graph curve. Numeric values are interpolated; text and boolean values use discrete step keys. If value is omitted, the current property value is keyed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "sub": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "frame": {
+          "type": "number"
+        },
+        "value": {},
+        "interpolation": {
+          "type": "string",
+          "enum": [
+            "smooth",
+            "linear",
+            "step",
+            "bounce",
+            "elastic",
+            "custom"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "graph.update_keyframe",
+    "description": "Edit an existing graph keyframe value, frame position and/or interpolation. Identifies the key by owner, sub-property, path and its current frame.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "sub": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "frame": {
+          "type": "number"
+        },
+        "newFrame": {
+          "type": "number"
+        },
+        "value": {},
+        "interpolation": {
+          "type": "string",
+          "enum": [
+            "smooth",
+            "linear",
+            "step",
+            "bounce",
+            "elastic",
+            "custom"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "graph.set_interpolation",
+    "description": "Set interpolation for one keyframe or every keyframe on a graph curve.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "sub": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "frame": {
+          "type": "number"
+        },
+        "interpolation": {
+          "type": "string",
+          "enum": [
+            "smooth",
+            "linear",
+            "step",
+            "bounce",
+            "elastic",
+            "custom"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "graph.delete_keyframe",
+    "description": "Delete one keyframe from a graph curve at the specified frame.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "sub": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "frame": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "graph.delete_curve",
+    "description": "Delete an entire animation graph curve and all of its keyframes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "sub": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "timeline.set_loop",
+    "description": "Enable or disable timeline playback looping.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

@@ -1,0 +1,22 @@
+{
+  "name": "blendr-studio-babylon",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Blendr Studio: Roblox-style movie / animation editor on Babylon.js (ES modules)",
+  "scripts": {
+    "vendor": "node tools/gen-vendor-entry.mjs && node tools/build-vendor.mjs",
+    "serve": "python3 -m http.server 8080",
+    "mcp": "node mcp-server/server.mjs",
+    "serve:app": "python3 -m http.server 8080",
+    "start:mcp": "node mcp-server/server.mjs"
+  },
+  "dependencies": {
+    "@babylonjs/core": "9.40.0",
+    "@babylonjs/loaders": "9.40.0",
+    "jszip": "3.10.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
