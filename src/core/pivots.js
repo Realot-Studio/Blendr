@@ -22,7 +22,7 @@ export function getPivotTarget(n, mode=app.pivotMode) {
   return ensureWrapper(n,Vector3.FromArray(app.cursorPosition||[0,0,0]));
 }
 export function initPivotCursor() { updateCursorMarker(); }
-export function setPivotMode(mode) { if(!['origin','custom','cursor'].includes(mode))return; app.pivotMode=mode; if(app.selected)getPivotTarget(app.selected,mode); bus.emit('pivot-mode',mode);bus.emit('transform',app.selected);status(`Pivot mode: ${mode==='origin'?'Object Origin':mode==='custom'?'Custom Pivot':'3D Cursor'}`); }
+export function setPivotMode(mode, { silent = false } = {}) { if(!['origin','custom','cursor'].includes(mode))return; app.pivotMode=mode; if(app.selected)getPivotTarget(app.selected,mode); bus.emit('pivot-mode',mode);bus.emit('transform',app.selected);if(!silent)status(`Pivot mode: ${mode==='origin'?'Object Origin':mode==='custom'?'Custom Pivot':'3D Cursor'}`); }
 export function setCustomPivot(n,point) { if(!n)return; n.metadata.customPivotWorld=point.asArray(); setPivotMode('custom'); status(`Custom pivot placed for ${n.name}`); }
 function updateCursorMarker() {
   if (!app.scene) return;
@@ -39,7 +39,7 @@ function updateCursorMarker() {
   cursorMarker.position.copyFrom(Vector3.FromArray(app.cursorPosition));
   cursorMarker.setEnabled(!app.camView && !app.exporting);
 }
-export function setCursorPosition(point) { app.cursorPosition=point.asArray(); updateCursorMarker(); if(app.pivotMode==='cursor'&&app.selected)getPivotTarget(app.selected,'cursor');bus.emit('cursor-moved',app.cursorPosition);bus.emit('transform',app.selected);status(`3D Cursor: ${app.cursorPosition.map(v=>v.toFixed(2)).join(', ')}`); }
+export function setCursorPosition(point, { silent = false } = {}) { app.cursorPosition=point.asArray(); updateCursorMarker(); if(app.pivotMode==='cursor'&&app.selected)getPivotTarget(app.selected,'cursor');bus.emit('cursor-moved',app.cursorPosition);bus.emit('transform',app.selected);if(!silent)status(`3D Cursor: ${app.cursorPosition.map(v=>v.toFixed(2)).join(', ')}`); }
 export function cursorToSelection() { if(!app.selected)return status('Select an object first',true);setCursorPosition(worldPos(app.selected)); }
 export function beginPivotPick() { app.pivotPicking='custom';status('Click a visible surface to place the custom pivot. Press Esc to cancel.'); }
 export function beginCursorPick() { app.pivotPicking='cursor';status('Click a visible surface to place the 3D Cursor. Press Esc to cancel.'); }

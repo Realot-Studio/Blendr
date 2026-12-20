@@ -28,6 +28,7 @@ export function resolveBase(owner, sub) {
   if (sub === 'title') return n.metadata.title || null;
   if (sub === 'meta') return n.metadata || null;
   if (sub === 'bone') return n.metadata.bone || null;
+  if (sub === 'face') return n.metadata.face || null;
   if (sub === 'hinge') return n.hingePivotNode || null;
   if (sub === 'pivot') return n.__editorPivotWrapper || n.hingePivotNode || null;
   if (sub.startsWith('morph:')) return n.morphTargetManager?.getTarget(+sub.slice(6)) || null;
@@ -174,7 +175,7 @@ export function rebuildAfterSceneChange() { dirty = true; }
 export function evaluateValue(t, f) {
   const k = t.k; if (!k.length) return 0; if (f <= k[0].f) return k[0].v; const m = k.length - 1; if (f >= k[m].f) return k[m].v;
   let i = 0; while (k[i + 1].f < f) i++; const a = k[i], b = k[i + 1];
-  if (typeof a.v !== 'number' || typeof b.v !== 'number' || (a.i || 'smooth') === 'step') return a.v;
+  if (typeof a.v !== 'number' || typeof b.v !== 'number' || (a.i || 'smooth') === 'step') return f >= b.f ? b.v : a.v;
   return a.v + (b.v - a.v) * ease(a.i || 'smooth', (f - a.f) / (b.f - a.f));
 }
 export function serializeTracks() { return allTracks().map(t => ({ owner: t.owner, sub: t.sub, path: t.path, k: t.k.map(k => ({ f: k.f, v: k.v, i: k.i })) })); }

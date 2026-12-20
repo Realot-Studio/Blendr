@@ -5,8 +5,14 @@ import { editorRoots, editorChildren, byId, kindOf, isEditor } from '../scene/re
 import { select } from '../scene/selection.js';
 import { reparent, setVisible } from '../scene/objects.js';
 
-const ICON = { mesh: '▣', group: '▤', empty: '✛', light: '☀', camera: '🎥', bone: '🦴', armature: '☠', particles: '✦', title: 'T' };
+const ICON = { mesh: '▣', group: '▤', empty: '✛', light: '☀', camera: '🎥', bone: '🦴', armature: '☠', particles: '✦', title: 'T', face: '☺' };
 let dragId = null; const collapsed = new Set();
+export const getOutlinerState = () => [...collapsed];
+export function restoreOutlinerState(ids) {
+  collapsed.clear();
+  (ids || []).forEach(id => collapsed.add(id));
+  bus.emit('hierarchy');
+}
 
 export function initOutliner() {
   const host = $('#outliner');

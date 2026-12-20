@@ -12,7 +12,19 @@ import { openGraph } from './graph.js';
 
 const LW = 150, RH = 18, RULER = 20;
 let cv, ctx, sel_ = new Set(), drag = null, scroll = 0, zoom = 1;
+let loopControl = null, interpControl = null;
 const keyId = (o, f) => `${o}@${f}`;
+export const getTimelineState = () => ({ zoom, scroll, selected: [...sel_], loop: app.loop, interpolation: timeline.interp });
+export function restoreTimelineState(state) {
+  if (!state) return;
+  zoom = state.zoom || 1;
+  scroll = state.scroll || 0;
+  sel_ = new Set(state.selected || []);
+  if (loopControl) loopControl.checked = !!state.loop;
+  timeline.interp = state.interpolation || timeline.interp;
+  if (interpControl) interpControl.value = timeline.interp;
+  draw();
+}
 
 function rows() {
   const owners = new Map();
@@ -80,9 +92,11 @@ export function initTimelineUI() {
   const start = numberInput(app.start, v => setRange(v, app.end), { step: 1 }), end = numberInput(app.end, v => setRange(app.start, v), { step: 1 }), fps = numberInput(app.fps, v => setFps(v), { step: 1 });
   [start, end, fps, fr].forEach(i => i.classList.add('tiny'));
   const lbl = t => el('span', { class: 'lbl', text: t });
+  loopControl = checkbox(app.loop, v => (app.loop = v));
+  interpControl = sel(INTERPS.map(k => [k, k]), timeline.interp, v => { timeline.interp = v; sel_.forEach(id => 0); applyInterpToSel(v); });
   T.append(el('button', { text: '⏮', onclick: () => go(app.start) }), el('button', { text: '▶/⏸', onclick: togglePlay }), el('button', { text: '⏭', onclick: () => go(app.end) }),
-    lbl('Frame'), fr, lbl('Start'), start, lbl('End'), end, lbl('FPS'), fps, lbl('Loop'), checkbox(app.loop, v => (app.loop = v)),
-    lbl('Key'), sel(INTERPS.map(k => [k, k]), timeline.interp, v => { timeline.interp = v; sel_.forEach(id => 0); applyInterpToSel(v); }),
+    lbl('Frame'), fr, lbl('Start'), start, lbl('End'), end, lbl('FPS'), fps, lbl('Loop'), loopControl,
+    lbl('Key'), interpControl,
     el('button', { text: '◆ Key selected', title: 'I', onclick: () => app.selected && keySelected(app.selected) }),
     el('button', { text: '✕ Delete key', onclick: delSel }),
     el('button', { text: 'Cut', title: 'Cut to the selected camera here', onclick: () => { const n = app.selected; if (n?.metadata?.kind === 'camera') cutTo(n); else status('Select a camera first', true); } }),

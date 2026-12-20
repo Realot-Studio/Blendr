@@ -13,6 +13,7 @@
  "@babylonjs/core/Engines/Extensions/engine.multiview.js",
  "@babylonjs/core/Meshes/thinInstanceMesh.js",
  "@babylonjs/core/Meshes/instancedMesh.js",
+ "@babylonjs/core/Meshes/meshSimplificationSceneComponent.js",
  "@babylonjs/core/Rendering/depthRendererSceneComponent.js",
  "@babylonjs/core/Rendering/geometryBufferRendererSceneComponent.js",
  "@babylonjs/core/Rendering/prePassRendererSceneComponent.js",

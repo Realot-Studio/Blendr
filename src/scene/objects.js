@@ -1,7 +1,7 @@
 // Creating, duplicating, deleting and re-parenting editor objects (primitives, groups, empties).
 import { MeshBuilder, TransformNode, Mesh, Vector3, Color3, StandardMaterial } from 'babylon';
 import { app, bus, status, fail } from '../core/app.js';
-import { tag, uniqueName, isEditor, kindOf, walk, descendants, meshesOf, byId, setParentKeepWorld, wouldCycle, emitHierarchy, eulerize, editorParent } from './registry.js';
+import { duplicateHooks, tag, uniqueName, isEditor, kindOf, walk, descendants, meshesOf, byId, setParentKeepWorld, wouldCycle, emitHierarchy, eulerize, editorParent } from './registry.js';
 import { makeMaterial } from './materials.js';
 import { registerMeshForShadows, unregisterMeshForShadows } from '../engine/shadows.js';
 import { select } from './selection.js';
@@ -82,7 +82,7 @@ export function duplicate(node, { offset = [0.5, 0, 0], quiet } = {}) {
   const cloneRec = (src, parent) => {
     if (!isEditor(src) || src.metadata.pickFor) return null;
     const kind = kindOf(src);
-    if (['light', 'camera', 'bone', 'particles'].includes(kind)) return null; // these have dedicated duplicate paths
+    if (['light', 'camera', 'bone', 'particles', 'face'].includes(kind)) return null; // these have dedicated duplicate paths
     let c;
     if (src.getTotalVertices) { c = src.clone(src.name + '.copy', parent, true); if (src.material) c.material = src.material.clone(src.material.name + '.copy'); }
     else { c = new TransformNode(src.name + '.copy', app.scene); c.parent = parent; }
@@ -98,6 +98,7 @@ export function duplicate(node, { offset = [0.5, 0, 0], quiet } = {}) {
   };
   const c = cloneRec(node, node.parent);
   if (!c) { status('This object type cannot be duplicated here', true); return null; }
+  duplicateHooks.forEach(h => { try { h(map); } catch (e) { console.warn(e); } });
   c.position.addInPlaceFromFloats(...offset);
   emitHierarchy(); if (!quiet) select(c);
   return c;

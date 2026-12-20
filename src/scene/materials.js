@@ -1,7 +1,7 @@
 // Materials: everything is Babylon PBR (physically based) for a cinematic look; textures are Babylon Textures.
 import { PBRMaterial, StandardMaterial, Texture, Color3 } from 'babylon';
 import { app, bus, status } from '../core/app.js';
-import { assets } from './assets.js';
+import { assets, addAsset } from './assets.js';
 
 export function makeMaterial(name, { color = '#d8d4cc', roughness = 0.62, metallic = 0, emissive = null, emissiveIntensity = 1, alpha = 1 } = {}) {
   const m = new PBRMaterial(name, app.scene);
@@ -43,14 +43,77 @@ export function assignImage(mesh, slot, assetId, tile) {
   if (slot === 'metalRough') { m.useRoughnessFromMetallicTextureGreen = true; m.useMetallnessFromMetallicTextureBlue = true; m.useRoughnessFromMetallicTextureAlpha = false; }
   if (slot === 'opacity') m.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
   if (slot === 'albedo' && old === null && m.albedoColor) m.albedoColor = Color3.White();
-  m[S.prop] = t;
+  if (app.performance.rawMode) {
+    (m.metadata ||= {}).editRawTextures ||= {};
+    m.metadata.editRawTextures[S.prop]?.dispose?.();
+    m.metadata.editRawTextures[S.prop] = t;
+    m[S.prop] = null;
+  } else m[S.prop] = t;
   (m.metadata ||= { slots: {} }).slots ||= {}; m.metadata.slots[slot] = assetId;
   old?.dispose();
   bus.emit('material-changed', mesh); return t;
 }
+
+export async function captureTextureAssets() {
+  const byUrl = new Map([...assets.values()].map(a => [a.url, a]));
+  for (const mesh of app.scene.meshes) {
+    const m = mesh.material;
+    if (!isPBR(m)) continue;
+    for (const [slot, spec] of Object.entries(SLOTS)) {
+      const texture = m.metadata?.editRawTextures?.[spec.prop] || m[spec.prop];
+      const existingId = m.metadata?.slots?.[slot];
+      if (existingId && assets.has(existingId)) continue;
+      let asset = texture?.url ? byUrl.get(texture.url) : null;
+      if (!asset) {
+        let blob = null;
+        try {
+          if (texture?.url) {
+            const response = await fetch(texture.url);
+            if (!response.ok) throw new Error(`texture response ${response.status}`);
+            blob = await response.blob();
+          }
+        } catch (error) {
+          console.warn('fetch model texture', texture?.url, error);
+        }
+        if (!blob && texture?.readPixels && texture?.getSize) {
+          try {
+            const size = texture.getSize();
+            const pixels = await texture.readPixels(0, 0);
+            if (pixels && size.width > 0 && size.height > 0) {
+              const canvas = document.createElement('canvas');
+              canvas.width = size.width; canvas.height = size.height;
+              const ctx = canvas.getContext('2d', { willReadFrequently: true });
+              const data = new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+              ctx.putImageData(new ImageData(data, size.width, size.height), 0, 0);
+              blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+            }
+          } catch (error) {
+            console.warn('read model texture pixels', texture?.name, error);
+          }
+        }
+        if (!blob) {
+          console.warn('capture model texture unavailable', texture?.name || `${mesh.name}-${slot}`);
+          continue;
+        }
+        try {
+          asset = addAsset({ name: texture.name || `${mesh.name}-${slot}.png`, type: 'image', blob, mime: blob.type || 'image/png' });
+          if (texture?.url) byUrl.set(texture.url, asset);
+        } catch (error) {
+          console.warn('capture model texture', texture.url, error);
+          continue;
+        }
+      }
+      (m.metadata ||= { slots: {} }).slots ||= {};
+      m.metadata.slots[slot] = asset.id;
+    }
+  }
+}
 export function clearSlot(mesh, slot) {
   const m = mesh.material, S = SLOTS[slot]; if (!m || !S) return;
-  m[S.prop]?.dispose(); m[S.prop] = null; if (m.metadata?.slots) delete m.metadata.slots[slot];
+  const raw = m.metadata?.editRawTextures?.[S.prop];
+  (raw || m[S.prop])?.dispose(); m[S.prop] = null;
+  if (m.metadata?.editRawTextures) delete m.metadata.editRawTextures[S.prop];
+  if (m.metadata?.slots) delete m.metadata.slots[slot];
   bus.emit('material-changed', mesh);
 }
 export function setTiling(mesh, u, v, ou = 0, ov = 0) {

@@ -10,6 +10,55 @@
     }
   },
   {
+    "name": "performance.get_settings",
+    "description": "Return edit-mode rendering performance settings.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "performance.set_settings",
+    "description": "Update edit-mode rendering quality. Final renders temporarily use full quality, textures, lights and shadows.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "vertexRatio": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1,
+          "description": "Mesh simplification quality for editing (0.05 is lowest, 1 is full quality)."
+        },
+        "shadows": {
+          "type": "boolean",
+          "description": "Render shadows in edit mode."
+        },
+        "lights": {
+          "type": "boolean",
+          "description": "Render scene lights in edit mode."
+        },
+        "frustumCulling": {
+          "type": "boolean",
+          "description": "Render only meshes inside the active camera frustum."
+        },
+        "cullingDistance": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 800,
+          "description": "Maximum edit camera distance for mesh rendering."
+        },
+        "rawMode": {
+          "type": "boolean",
+          "description": "Hide textures in edit mode while keeping model geometry and base colors."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "scene.list_objects",
     "description": "List all editor objects with ids, hierarchy, transforms, type and mesh topology.",
     "inputSchema": {
@@ -25,6 +74,104 @@
         }
       },
       "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.list_scenes",
+    "description": "List all persisted project scenes and identify the active scene.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.create_scene",
+    "description": "Create a new blank/default scene and make it active.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Optional scene name."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.duplicate_scene",
+    "description": "Duplicate a scene, including its project data and referenced assets, and make the copy active.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Scene id; defaults to the active scene."
+        },
+        "name": {
+          "type": "string",
+          "description": "Optional duplicate name."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.delete_scene",
+    "description": "Delete a scene. The project keeps at least one scene.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Scene id; defaults to the active scene."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.open_scene",
+    "description": "Load a persisted scene and make it active.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Scene id."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.rename_scene",
+    "description": "Rename a persisted scene.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Scene id."
+        },
+        "name": {
+          "type": "string",
+          "description": "New scene name."
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
       "additionalProperties": false
     }
   },
@@ -2682,13 +2829,13 @@
   },
   {
     "name": "library.sketchfab_connect",
-    "description": "Connect Sketchfab search and metadata using the user API token.",
+    "description": "Connect Sketchfab search, metadata and model imports using the user API token.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "apiToken": {
           "type": "string",
-          "description": "Sketchfab API token from Settings \u2192 Password & API. Used for search and metadata, not model downloads."
+          "description": "Sketchfab API token from Settings \u2192 Password & API. The editor attempts this token for the Download API too."
         }
       },
       "required": [
@@ -2699,7 +2846,7 @@
   },
   {
     "name": "library.sketchfab_set_oauth_token",
-    "description": "Authorize Sketchfab model downloads with a user OAuth2 access token (different from the API token). Token stays in the editor session memory.",
+    "description": "Optional compatibility fallback: add a user OAuth2 access token if Sketchfab rejects API-token authentication for the Download API. This is not required to connect, search or attempt an import.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -2726,7 +2873,7 @@
   },
   {
     "name": "library.search_sketchfab",
-    "description": "Search Sketchfab models and return names, metadata and thumbnail URLs. Model download requires a separate OAuth2 token. For each candidate, call library.preview_thumbnail with its thumbnailUrl so the AI can inspect the actual image before choosing an import.",
+    "description": "Search Sketchfab models and return names, metadata and thumbnail URLs. Imports attempt the connected API token first; a saved OAuth token is only a fallback. For each candidate, call library.preview_thumbnail with its thumbnailUrl so the AI can inspect the actual image before choosing an import.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -2849,7 +2996,7 @@
   },
   {
     "name": "library.import_sketchfab_url",
-    "description": "Import a Sketchfab model-page URL after verifying its downloadable status and user OAuth authorization.",
+    "description": "Import a Sketchfab model-page URL after verifying its downloadable status. The connected API token is attempted first.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3524,6 +3671,399 @@
       "required": [
         "enabled"
       ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "face.list_presets",
+    "description": "List the 57 built-in (plus saved) painted avatar faces: id, name, category, eye/brow/mouth styles and effects.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string",
+          "description": "Happy, Cute, Sad, Angry, Shock, Cool, Silly, Spooky, Tech or Custom."
+        },
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "face.list_options",
+    "description": "List every face control: eye/brow/mouth styles, effects, pose adjustments with ranges, strength sliders, colours and key groups.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "face.get",
+    "description": "Return the face state on a character: preset, resolved eye/brow/mouth, active effects and every keyframe track.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / head / face id or name; defaults to the selection."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "face.apply",
+    "description": "Put a preset face on a character's head (creates the 2D face plane as a child of the head if missing). With frame, also keys the switch at that frame so the face changes there on the timeline.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / head / face id or name; defaults to the selection."
+        },
+        "preset": {
+          "type": "string",
+          "description": "Preset id from face.list_presets."
+        },
+        "keepAdjustments": {
+          "type": "boolean",
+          "description": "Keep current sliders/overrides instead of resetting them."
+        },
+        "strength": {
+          "type": "number",
+          "description": "Overall intensity 0\u20132 (1 = as designed)."
+        },
+        "frame": {
+          "type": "integer",
+          "description": "Timeline frame; omit to use the playhead (or, for set/apply, to not key)."
+        },
+        "interp": {
+          "type": "string",
+          "enum": [
+            "smooth",
+            "linear",
+            "step",
+            "ease-in",
+            "ease-out",
+            "bounce",
+            "elastic"
+          ],
+          "description": "Interpolation for numeric keys."
+        }
+      },
+      "required": [
+        "preset"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "face.set",
+    "description": "Set face controls now and optionally key them. params holds pose adjustments and strengths (eyeOpen, browTilt, mouthCurve, strength, eyeStrength, browStrength, mouthStrength, fxStrength, blink, scale, glow\u2026); effects holds extras 0\u20131.5 (blush, tears, hearts\u2026). Style overrides and colours are step keys.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / head / face id or name; defaults to the selection."
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Numeric controls by name; see face.list_options."
+        },
+        "effects": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Effect amounts by name, e.g. {\"blush\":1,\"tears\":0.5}."
+        },
+        "eyeStyle": {
+          "type": "string",
+          "description": "Eye style override, empty string = from preset."
+        },
+        "browStyle": {
+          "type": "string"
+        },
+        "mouthStyle": {
+          "type": "string"
+        },
+        "ink": {
+          "type": "string",
+          "description": "Line colour hex or empty."
+        },
+        "iris": {
+          "type": "string",
+          "description": "Eye colour hex or empty."
+        },
+        "accent": {
+          "type": "string",
+          "description": "Accent/glow colour hex or empty."
+        },
+        "key": {
+          "type": "boolean",
+          "description": "Key the values at the playhead."
+        },
+        "frame": {
+          "type": "integer",
+          "description": "Timeline frame; omit to use the playhead (or, for set/apply, to not key)."
+        },
+        "interp": {
+          "type": "string",
+          "enum": [
+            "smooth",
+            "linear",
+            "step",
+            "ease-in",
+            "ease-out",
+            "bounce",
+            "elastic"
+          ],
+          "description": "Interpolation for numeric keys."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "face.key",
+    "description": "Key existing face values at a frame. Choose a group (style, strength, eyes, brows, mouth, effects, transform, colors, all) or list exact controls.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / head / face id or name; defaults to the selection."
+        },
+        "group": {
+          "type": "string"
+        },
+        "controls": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Exact controls, e.g. [\"eyeOpen\",\"fx.blush\"]."
+        },
+        "frame": {
+          "type": "integer",
+          "description": "Timeline frame; omit to use the playhead (or, for set/apply, to not key)."
+        },
+        "interp": {
+          "type": "string",
+          "enum": [
+            "smooth",
+            "linear",
+            "step",
+            "ease-in",
+            "ease-out",
+            "bounce",
+            "elastic"
+          ],
+          "description": "Interpolation for numeric keys."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "face.animate",
+    "description": "Author face acting in one call: a list of keys {frame, style?, params?, effects?, eyeStyle?, browStyle?, mouthStyle?, ink?, iris?, accent?, interp?}. Style/colour entries switch the face at that frame; numeric entries blend between keys. Untouched controls start from their defaults at the range start.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / head / face id or name; defaults to the selection."
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "frame": {
+                "type": "integer"
+              },
+              "style": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "number"
+                }
+              },
+              "effects": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "number"
+                }
+              },
+              "eyeStyle": {
+                "type": "string"
+              },
+              "browStyle": {
+                "type": "string"
+              },
+              "mouthStyle": {
+                "type": "string"
+              },
+              "ink": {
+                "type": "string"
+              },
+              "iris": {
+                "type": "string"
+              },
+              "accent": {
+                "type": "string"
+              },
+              "interp": {
+                "type": "string",
+                "enum": [
+                  "smooth",
+                  "linear",
+                  "step",
+                  "ease-in",
+                  "ease-out",
+                  "bounce",
+                  "elastic"
+                ],
+                "description": "Interpolation for numeric keys."
+              }
+            },
+            "required": [
+              "frame"
+            ]
+          }
+        }
+      },
+      "required": [
+        "keys"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "face.preview",
+    "description": "Return an image of a face (or a contact sheet of several presets) so you can see it before applying.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / head / face id or name; defaults to the selection."
+        },
+        "presets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Preset ids to show as a sheet; omit to preview the current face."
+        },
+        "size": {
+          "type": "integer"
+        },
+        "columns": {
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "face.randomize",
+    "description": "Give a character a random stylish face combination.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / head / face id or name; defaults to the selection."
+        },
+        "seed": {
+          "type": "number"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "face.save_preset",
+    "description": "Save the character's current face (styles, strengths, colours, effects) as a reusable custom preset.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / head / face id or name; defaults to the selection."
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "face.delete_preset",
+    "description": "Delete a saved custom face preset.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Custom preset id, e.g. custom-my-face."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "face.refit",
+    "description": "Re-fit the face plane to the head's front (after changing the head or posing).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / head / face id or name; defaults to the selection."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "face.remove",
+    "description": "Remove the face from a character.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / head / face id or name; defaults to the selection."
+        }
+      },
+      "required": [],
       "additionalProperties": false
     }
   }

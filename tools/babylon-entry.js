@@ -62,6 +62,7 @@ import "@babylonjs/core/Engines/Extensions/engine.alpha.js";
 import "@babylonjs/core/Engines/Extensions/engine.multiview.js";
 import "@babylonjs/core/Meshes/thinInstanceMesh.js";
 import "@babylonjs/core/Meshes/instancedMesh.js";
+import "@babylonjs/core/Meshes/meshSimplificationSceneComponent.js";
 import "@babylonjs/core/Rendering/depthRendererSceneComponent.js";
 import "@babylonjs/core/Rendering/geometryBufferRendererSceneComponent.js";
 import "@babylonjs/core/Rendering/prePassRendererSceneComponent.js";

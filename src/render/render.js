@@ -10,6 +10,7 @@ import { setGizmosVisible } from '../engine/gizmos.js';
 import { setHelpersVisible } from '../engine/environment.js';
 import { setHighlightEnabled } from '../scene/selection.js';
 import { audioClips, audioStream, startAudio, stopAudio } from '../audio/audio.js';
+import { setFinalRenderMode } from '../engine/performance.js';
 
 /* ---- progress dialog + encoded-output preview (separate Download / Close) ---- */
 let progressEl = null, cancelFlag = false;
@@ -40,14 +41,20 @@ async function withRenderView(fn) {
   if (!app.activeCam?.metadata?.camera) throw new Error('Add a camera to render');
   app.exporting = true; app.camView = true; attachFilmCamera(app.activeCam.metadata.camera); useActiveCameraForRender();
   setGizmosVisible(false); setHelpersVisible(false); setHighlightEnabled(false);
+  await setFinalRenderMode(true);
   const { engine, canvas } = app; engine.setHardwareScalingLevel(1);
   engine.setSize(app.res[0], app.res[1]);
   try { return await fn(); } finally {
+    await setFinalRenderMode(false);
     app.exporting = false; app.camView = was.cv; useActiveCameraForRender(); setGizmosVisible(!was.cv); setHelpersVisible(!was.cv); setHighlightEnabled(true);
     layoutViewport(); go(was.f); stopAudio();
   }
 }
 const draw = async f => { go(f); app.scene.render(); await nextFrame(); app.scene.render(); };
+const waitUntil = deadline => {
+  const delay = deadline - performance.now();
+  return delay > 0 ? new Promise(resolve => setTimeout(resolve, delay)) : Promise.resolve();
+};
 const blobOf = () => new Promise(r => app.canvas.toBlob(r, 'image/png'));
 
 export const renderStill = () => withRenderView(async () => { await draw(Math.round(app.frame)); download(await blobOf(), `${app.projectName}-frame${Math.round(app.frame)}.png`); status('Still saved'); });
@@ -101,8 +108,29 @@ export async function renderVideoBlob({ realtime = false } = {}) {
     const pr = showProgress(realtime ? 'Rendering (realtime)' : 'Rendering video'); let aborted = null;
     go(app.start); if (hasAudio) startAudio(app.start, true);
     try {
-      if (realtime) { const t0 = performance.now(); for (let f = app.start; f <= app.end;) { checkCancel(); f = app.start + Math.floor((performance.now() - t0) / frameMs); go(Math.min(f, app.end)); app.scene.render(); tracks[0].requestFrame?.(); await new Promise(r => setTimeout(r, frameMs / 2)); } }
-      else for (let f = app.start, i = 0; f <= app.end; f++, i++) { checkCancel(); await draw(f); tracks[0].requestFrame?.(); await new Promise(r => setTimeout(r, frameMs)); pr.set((i + 1) / n, `Frame ${i + 1} / ${n} · ${((i + 1) / app.fps).toFixed(1)} s`); }
+      if (realtime) {
+        const t0 = performance.now();
+        let target = t0;
+        for (let f = app.start; f <= app.end;) {
+          checkCancel();
+          f = app.start + Math.floor((performance.now() - t0) / frameMs);
+          go(Math.min(f, app.end));
+          app.scene.render();
+          tracks[0].requestFrame?.();
+          target += frameMs;
+          await waitUntil(target);
+        }
+      } else {
+        let target = performance.now() + frameMs;
+        for (let f = app.start, i = 0; f <= app.end; f++, i++) {
+          checkCancel();
+          await draw(f);
+          tracks[0].requestFrame?.();
+          await waitUntil(target);
+          target = Math.max(target + frameMs, performance.now() + frameMs);
+          pr.set((i + 1) / n, `Frame ${i + 1} / ${n} · ${((i + 1) / app.fps).toFixed(1)} s`);
+        }
+      }
     } catch (e) { aborted = e; } finally { pr.close(); }
     await new Promise(r => setTimeout(r, 200)); if (rec.state !== 'inactive') rec.stop(); await done; stopAudio();
     if (aborted) throw aborted;

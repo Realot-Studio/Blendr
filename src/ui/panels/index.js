@@ -4,6 +4,8 @@ import './movie.js';
 import './rigging.js';
 import './animate.js';
 import './expressions.js';
+import '../../face/face.js';
+import './faces.js';
 import './assets-render.js';
 import './sequencer.js';
 import './library.js';

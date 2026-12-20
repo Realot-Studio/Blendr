@@ -25,6 +25,14 @@ export const app = {
   film: { ...DEFAULT_FILM },  // keyable post-processing params, animated through Babylon Animations
   // Post-processing is opt-in. Users enable effects from Camera & FX when they want them.
   fx: { post: true, dof: false, ssao: false },
+  performance: {
+    vertexRatio: 0.1,
+    shadows: false,
+    lights: false,
+    frustumCulling: true,
+    cullingDistance: 80,
+    rawMode: false,
+  },
   hingePickBone: null,
   rigDrawing: false,
   projectName: 'My Movie',

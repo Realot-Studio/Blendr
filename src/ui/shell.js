@@ -2,10 +2,42 @@
 import { app, bus, status } from '../core/app.js';
 import { $, el } from '../core/dom.js';
 
-export const TABS = ['Layout', 'Modeling', 'UV & Texture', 'Animate', 'Rigging', 'Expressions', 'Camera & FX', 'Movie', 'Render', 'Assets', 'Library', 'Scenes', 'Script', 'MCP'];
+export const TABS = ['Layout', 'Modeling', 'UV & Texture', 'Animate', 'Rigging', 'Expressions', 'Faces', 'Camera & FX', 'Movie', 'Render', 'Assets', 'Library', 'Scenes', 'Script', 'MCP'];
 const panels = []; let current = 'Layout';
 export const registerPanel = p => panels.push({ open: true, ...p });
 export const currentTab = () => current;
+export function getShellState() {
+  return {
+    tab: current,
+    panels: panels.map(p => ({
+      id: p.id,
+      closed: p.root.classList.contains('closed'),
+      scrollTop: p.body.scrollTop,
+      controls: [...p.body.querySelectorAll('input,select,textarea')].map(c => ({
+        type: c.type,
+        value: c.value,
+        checked: c.checked,
+        selectedIndex: c.selectedIndex,
+      })),
+    })),
+  };
+}
+export function restoreShellState(state) {
+  if (!state) return;
+  showTab(state.tab || current);
+  for (const saved of state.panels || []) {
+    const p = panels.find(x => x.id === saved.id);
+    if (!p) continue;
+    p.root.classList.toggle('closed', !!saved.closed);
+    p.body.scrollTop = saved.scrollTop || 0;
+    [...p.body.querySelectorAll('input,select,textarea')].forEach((c, i) => {
+      const s = saved.controls?.[i]; if (!s) return;
+      c.value = s.value ?? c.value;
+      if (typeof s.checked === 'boolean') c.checked = s.checked;
+      if (Number.isInteger(s.selectedIndex) && s.selectedIndex >= 0) c.selectedIndex = s.selectedIndex;
+    });
+  }
+}
 
 export function addMenu(label, items) {
   const m = el('div', { class: 'menu' }), body = el('div', { class: 'mi' });
@@ -33,7 +65,7 @@ export function buildShell() {
   const refreshAll = () => { panels.forEach(p => { if (p.root.style.display !== 'none') { try { p.refresh?.(p); } catch (e) { console.error('refresh', p.id, e); } } }); };
   let queued = false;
   const queue = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; refreshAll(); }); };
-  ['selection', 'transform', 'hierarchy', 'keys', 'world', 'film', 'assets', 'clips', 'ik', 'range', 'material-changed', 'active-camera'].forEach(e => bus.on(e, queue));
+  ['selection', 'transform', 'hierarchy', 'keys', 'world', 'film', 'assets', 'clips', 'ik', 'range', 'material-changed', 'active-camera', 'scenes'].forEach(e => bus.on(e, queue));
   bus.on('frame', () => { if (!app.playing) queue(); });
   bus.on('tab', queue);
 

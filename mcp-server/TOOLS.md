@@ -1,6 +1,6 @@
-# Blendr Studio MCP — Complete 160-tool catalogue
+# Blendr Studio MCP — Complete 168-tool catalogue
 
-**Published tools: 160**
+**Published tools: 168**
 
 This catalogue is generated directly from `mcp-server/tool-definitions.json`. The schemas are authoritative; this document is a readable index.
 
@@ -13,11 +13,58 @@ Return the active project, timeline, selection, camera, and a full summary of ed
 
 - No arguments.
 
+### `performance.get_settings`
+Return edit-mode rendering performance settings.
+
+- No arguments.
+
+### `performance.set_settings`
+Update edit-mode rendering quality. Final renders temporarily use full quality, textures, lights and shadows.
+
+- `vertexRatio` (number) — Mesh simplification quality for editing (`0.05` is lowest, `1` is full quality).
+- `shadows` (boolean) — Render shadows in edit mode.
+- `lights` (boolean) — Render scene lights in edit mode.
+- `frustumCulling` (boolean) — Render only meshes inside the active camera frustum.
+- `cullingDistance` (number) — Maximum edit camera distance for mesh rendering.
+- `rawMode` (boolean) — Hide textures in edit mode while keeping model geometry and base colors.
+
 ### `scene.list_objects`
 List all editor objects with ids, hierarchy, transforms, type and mesh topology.
 
 - `kind` (string) — Optional object kind filter.
 - `includeHelpers` (boolean) — Include helper and hidden objects.
+
+### `scene.list_scenes`
+List all persisted project scenes and identify the active scene.
+
+- No arguments.
+
+### `scene.create_scene`
+Create a new blank/default scene and make it active.
+
+- `name` (string) — Optional scene name.
+
+### `scene.duplicate_scene`
+Duplicate a scene, including its project data and referenced assets, and make the copy active.
+
+- `id` (string) — Scene id; defaults to the active scene.
+- `name` (string) — Optional duplicate name.
+
+### `scene.delete_scene`
+Delete a scene. The project keeps at least one scene.
+
+- `id` (string) — Scene id; defaults to the active scene.
+
+### `scene.open_scene`
+Load a persisted scene and make it active.
+
+- `id` (string) **required** — Scene id.
+
+### `scene.rename_scene`
+Rename a persisted scene.
+
+- `id` (string) **required** — Scene id.
+- `name` (string) **required** — New scene name.
 
 ### `scene.add_object`
 Create an object in the scene. Supported types include primitives, camera, light, group, empty, character, prop, particle effect, title and caption.
@@ -750,12 +797,12 @@ Check Sketchfab search/download authorization and Poly Haven library availabilit
 - No arguments.
 
 ### `library.sketchfab_connect`
-Connect Sketchfab search and metadata using the user API token.
+Connect Sketchfab search, metadata and model imports using the user API token.
 
-- `apiToken` (string) **required** — Sketchfab API token from Settings → Password & API. Used for search and metadata, not model downloads.
+- `apiToken` (string) **required** — Sketchfab API token from Settings → Password & API. The editor attempts this token for the Download API too.
 
 ### `library.sketchfab_set_oauth_token`
-Authorize Sketchfab model downloads with a user OAuth2 access token (different from the API token). Token stays in the editor session memory.
+Optional compatibility fallback: add a user OAuth2 access token if Sketchfab rejects API-token authentication for the Download API. This is not required to connect, search or attempt an import.
 
 - `oauthAccessToken` (string) **required** — Sketchfab user OAuth2 access token.
 
@@ -765,7 +812,7 @@ Disconnect Sketchfab and clear API / OAuth access tokens from the editor session
 - No arguments.
 
 ### `library.search_sketchfab`
-Search Sketchfab models and return names, metadata and thumbnail URLs. Model download requires a separate OAuth2 token. For each candidate, call library.preview_thumbnail with its thumbnailUrl so the AI can inspect the actual image before choosing an import.
+Search Sketchfab models and return names, metadata and thumbnail URLs. Imports attempt the connected API token first; a saved OAuth token is only a fallback. For each candidate, call library.preview_thumbnail with its thumbnailUrl so the AI can inspect the actual image before choosing an import.
 
 - `query` (string) — Search phrase.
 - `sortBy` (string) — Sort: -relevance, -likeCount, -viewCount or -publishedAt.
@@ -799,7 +846,7 @@ Import a Poly Haven model, apply an HDRI to the world, or import and optionally 
 - `meshId` (string) — Optional target mesh id for assigning downloaded texture maps.
 
 ### `library.import_sketchfab_url`
-Import a Sketchfab model-page URL after verifying its downloadable status and user OAuth authorization.
+Import a Sketchfab model-page URL after verifying its downloadable status. The connected API token is attempted first; a saved OAuth token is only a fallback.
 
 - `url` (string) **required** — Full Sketchfab model page URL, e.g. https://sketchfab.com/3d-models/model-name-<uid>.
 
@@ -1006,3 +1053,100 @@ Delete an entire animation graph curve and all of its keyframes.
 Enable or disable timeline playback looping.
 
 - `enabled` (boolean) **required**
+
+## Avatar faces (2D painted face on the head)
+
+A face is a 2D picture parented to the head. Numeric controls are timeline-keyable; face / part style / colour are step keys.
+
+### `face.list_presets`
+List the 57 built-in (plus saved) painted avatar faces: id, name, category, eye/brow/mouth styles and effects.
+
+- `category` (string) — Happy, Cute, Sad, Angry, Shock, Cool, Silly, Spooky, Tech or Custom.
+- `query` (string) — 
+
+### `face.list_options`
+List every face control: eye/brow/mouth styles, effects, pose adjustments with ranges, strength sliders, colours and key groups.
+
+- No arguments.
+
+### `face.get`
+Return the face state on a character: preset, resolved eye/brow/mouth, active effects and every keyframe track.
+
+- `id` (string) — Character / head / face id or name; defaults to the selection.
+
+### `face.apply`
+Put a preset face on a character's head (creates the 2D face plane as a child of the head if missing). With frame, also keys the switch at that frame so the face changes there on the timeline.
+
+- `id` (string) — Character / head / face id or name; defaults to the selection.
+- `preset` (string) **required** — Preset id from face.list_presets.
+- `keepAdjustments` (boolean) — Keep current sliders/overrides instead of resetting them.
+- `strength` (number) — Overall intensity 0–2 (1 = as designed).
+- `frame` (integer) — Timeline frame; omit to use the playhead (or, for set/apply, to not key).
+- `interp` (string) — Interpolation for numeric keys.
+
+### `face.set`
+Set face controls now and optionally key them. params holds pose adjustments and strengths (eyeOpen, browTilt, mouthCurve, strength, eyeStrength, browStrength, mouthStrength, fxStrength, blink, scale, glow…); effects holds extras 0–1.5 (blush, tears, hearts…). Style overrides and colours are step keys.
+
+- `id` (string) — Character / head / face id or name; defaults to the selection.
+- `params` (object) — Numeric controls by name; see face.list_options.
+- `effects` (object) — Effect amounts by name, e.g. {"blush":1,"tears":0.5}.
+- `eyeStyle` (string) — Eye style override, empty string = from preset.
+- `browStyle` (string) — 
+- `mouthStyle` (string) — 
+- `ink` (string) — Line colour hex or empty.
+- `iris` (string) — Eye colour hex or empty.
+- `accent` (string) — Accent/glow colour hex or empty.
+- `key` (boolean) — Key the values at the playhead.
+- `frame` (integer) — Timeline frame; omit to use the playhead (or, for set/apply, to not key).
+- `interp` (string) — Interpolation for numeric keys.
+
+### `face.key`
+Key existing face values at a frame. Choose a group (style, strength, eyes, brows, mouth, effects, transform, colors, all) or list exact controls.
+
+- `id` (string) — Character / head / face id or name; defaults to the selection.
+- `group` (string) — 
+- `controls` (array) — Exact controls, e.g. ["eyeOpen","fx.blush"].
+- `frame` (integer) — Timeline frame; omit to use the playhead (or, for set/apply, to not key).
+- `interp` (string) — Interpolation for numeric keys.
+
+### `face.animate`
+Author face acting in one call: a list of keys {frame, style?, params?, effects?, eyeStyle?, browStyle?, mouthStyle?, ink?, iris?, accent?, interp?}. Style/colour entries switch the face at that frame; numeric entries blend between keys. Untouched controls start from their defaults at the range start.
+
+- `id` (string) — Character / head / face id or name; defaults to the selection.
+- `keys` (array) **required** — 
+
+### `face.preview`
+Return an image of a face (or a contact sheet of several presets) so you can see it before applying.
+
+- `id` (string) — Character / head / face id or name; defaults to the selection.
+- `presets` (array) — Preset ids to show as a sheet; omit to preview the current face.
+- `size` (integer) — 
+- `columns` (integer) — 
+
+### `face.randomize`
+Give a character a random stylish face combination.
+
+- `id` (string) — Character / head / face id or name; defaults to the selection.
+- `seed` (number) — 
+
+### `face.save_preset`
+Save the character's current face (styles, strengths, colours, effects) as a reusable custom preset.
+
+- `id` (string) — Character / head / face id or name; defaults to the selection.
+- `name` (string) **required** — 
+
+### `face.delete_preset`
+Delete a saved custom face preset.
+
+- `id` (string) **required** — Custom preset id, e.g. custom-my-face.
+
+### `face.refit`
+Re-fit the face plane to the head's front (after changing the head or posing).
+
+- `id` (string) — Character / head / face id or name; defaults to the selection.
+
+### `face.remove`
+Remove the face from a character.
+
+- `id` (string) — Character / head / face id or name; defaults to the selection.
+

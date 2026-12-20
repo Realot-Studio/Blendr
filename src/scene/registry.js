@@ -98,3 +98,6 @@ export function emitHierarchy() { bus.emit('hierarchy'); }
 
 /** Give an editor node a specific id (used by project load so tracks / cuts / IK keep pointing at it). */
 export function retag(node, id) { if (!id || node.metadata.id === id) return node; byIdMap.delete(node.metadata.id); node.metadata.id = id; byIdMap.set(id, node); return node; }
+
+/** Hooks run after duplicate(): fn(Map<sourceNode, cloneNode>). Lets add-ons (faces) clone their attachments. */
+export const duplicateHooks = [];

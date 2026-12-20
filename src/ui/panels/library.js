@@ -2,7 +2,7 @@
 import { app, bus, status } from '../../core/app.js';
 import { $, el, row, hint, button, select, checkbox, textInput } from '../../core/dom.js';
 import { registerPanel } from '../shell.js';
-import { sketchfab, savedToken, saveToken, sfConnect, sfSetDownloadToken, sfDisconnect, sfSearch, phList, phFilter, phTexture, addToScene, importLibraryUrl, initViewportDrop } from '../../library/online.js';
+import { sketchfab, savedToken, saveToken, sfConnect, sfDisconnect, sfSearch, phList, phFilter, phTexture, addToScene, importLibraryUrl, initViewportDrop } from '../../library/online.js';
 
 const S = { src: 'sketchfab', q: '', sort: '-relevance', items: [], next: null, all: [], shown: 0, res: '1k', loading: false, remember: !!savedToken() };
 const PAGE = 24;
@@ -12,7 +12,7 @@ registerPanel({ id: 'library', title: 'Online library', tab: ['Library'],
     initViewportDrop($('#vp'));
     p.conn = el('div'); p.bar = el('div'); p.grid = el('div', { class: 'libgrid' }); p.state = el('div', { class: 'libstate' }); p.more = el('div');
     b.append(row('Source', select([['sketchfab', 'Sketchfab models'], ['ph-models', 'Poly Haven models (CC0)'], ['ph-hdris', 'Poly Haven HDRIs (CC0)'], ['ph-textures', 'Poly Haven PBR textures (CC0)']], S.src, v => { S.src = v; S.q = ''; S.items = []; S.next = null; S.all = []; S.shown = 0; draw(p); if (v !== 'sketchfab') load(p, true); })),
-      p.conn, p.bar, p.state, p.grid, p.more,       hint('Browse Poly Haven HDRIs, models and PBR texture sets, or search Sketchfab models. Connect the editor to its MCP companion server before using Poly Haven. Preview thumbnails before importing. Direct GLB/GLTF/OBJ/STL/ZIP URLs are supported. Sketchfab page downloads require creator-enabled downloads and your own OAuth2 download authorization. Powered by Poly Haven and Sketchfab.'));
+      p.conn, p.bar, p.state, p.grid, p.more,       hint('Browse Poly Haven HDRIs, models and PBR texture sets, or search Sketchfab models. Connect the editor to its MCP companion server before using Poly Haven. Preview thumbnails before importing. Direct GLB/GLTF/OBJ/STL/ZIP URLs are supported. Sketchfab imports try the API token you entered first; the creator must have downloads enabled. Powered by Poly Haven and Sketchfab.'));
     bus.on('library', () => draw(p)); draw(p);
   } });
 
@@ -32,15 +32,12 @@ function draw(p, keepState) {
   p.conn.textContent = ''; p.bar.textContent = ''; p.grid.textContent = ''; p.more.textContent = '';
   if (S.src === 'sketchfab' && !sketchfab.user) {
     const t = el('input', { type: 'password', placeholder: 'Paste Sketchfab API token', value: savedToken(), style: { width: '100%' }, autocomplete: 'off', spellcheck: false });
-    const go = async () => { try { setBusy(p, true, 'Connecting…'); await sfConnect(t.value); saveToken(S.remember ? t.value.trim() : ''); S.loading = false; await load(p, true); } catch (e) { fail(p, e); } };
+    const go = async () => { try { setBusy(p, true, 'Connecting…'); await sfConnect(t.value, { remember: S.remember }); saveToken(S.remember ? t.value.trim() : ''); S.loading = false; await load(p, true); } catch (e) { fail(p, e); } };
     t.onkeydown = e => e.key === 'Enter' && go();
     p.conn.append(el('div', { class: 'f' }, t), row('', checkbox(S.remember, v => (S.remember = v)), el('span', { text: 'Remember on this device' }), button('Connect', go)),
       hint('Sketchfab ▸ Settings ▸ Password & API ▸ API token (not OAuth). All downloadable, non-paid models are shown (no license filtering); downloads arrive as glTF archives or GLB files. Check each model’s usage terms and keep attribution where required.'));
   } else if (S.src === 'sketchfab') {
-    const oauth = el('input', { type: 'password', placeholder: 'Optional Sketchfab OAuth2 access token for model downloads', value: '', style: { width: '100%' }, autocomplete: 'off', spellcheck: false });
-    const enableDownloads = async () => { try { setBusy(p, true, 'Verifying download access…'); await sfSetDownloadToken(oauth.value); oauth.value = ''; S.loading = false; p.state.textContent = 'Sketchfab downloads are authorized.'; draw(p, true); } catch (e) { fail(p, e); } };
-    oauth.onkeydown = e => e.key === 'Enter' && enableDownloads();
-    p.conn.append(row('Sketchfab', el('span', { class: 'chip', text: '● ' + (sketchfab.user.displayName || sketchfab.user.username) }), button('Disconnect', () => { sfDisconnect(); S.items = []; draw(p); })), el('div', { class: 'f' }, oauth), row('', button('Enable model downloads', enableDownloads), hint(sketchfab.downloadToken ? 'OAuth access is active for this editor session.' : 'Search uses your API token. Downloads use a separate OAuth2 access token issued by Sketchfab. This token is kept in memory for this session only.')));
+    p.conn.append(row('Sketchfab', el('span', { class: 'chip', text: '● ' + (sketchfab.user.displayName || sketchfab.user.username) }), button('Disconnect', () => { sfDisconnect(); S.items = []; draw(p); })), hint('Your connected API token is used for search and is attempted directly for model downloads too. Use Add to scene or paste a Sketchfab model page link. If Sketchfab rejects the token for its Download API, the error will explain the response; creator download permissions still apply.'));
   }
   const ready = S.src !== 'sketchfab' || sketchfab.user;
   if (ready) {

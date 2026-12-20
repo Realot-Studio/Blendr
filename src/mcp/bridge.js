@@ -22,6 +22,7 @@ import { assets, addAsset } from '../scene/assets.js';
 import { createArmature, allBones, isBone } from '../rig/rig.js';
 import { autoRigCharacter } from '../scene/character.js';
 import { applyExpression, keyExpression, keyAllMorphs, library as expressionLibrary, morphMeshes, targetsOf, saveExpression, deleteExpression, resetMorphs } from '../expressions/expressions.js';
+import * as Face from '../face/face.js';
 import { addTitle, addCaption } from '../scene/titles.js';
 import { addOverlay, overlays } from '../sequencer/sequencer.js';
 import { addAudioFile, audioClips, removeAudio, splitAudio, duplicateAudio, clipEnd } from '../audio/audio.js';
@@ -41,10 +42,15 @@ import { splitOverlay, duplicateOverlay, reorderOverlay, removeOverlay } from '.
 import { phList, phFilter, phTexture, phHDRI, phGetAssetInfo, phGetFiles, phClearCache, addToScene, sfConnect, sfDisconnect, sfSearch, sfGetModel, sfSetDownloadToken, sketchfabStatus, importLibraryUrl, setAssetApiProxy } from '../library/online.js';
 import { setPivotMode, setCustomPivot, setCursorPosition, cursorToSelection } from '../core/pivots.js';
 import { connectRelay, newSecret, SECRET_RE } from './relay-client.js';
+import { getSetting, putSetting, deleteSetting } from '../project/storage.js';
+import { listScenes, activeScene, createScene, duplicateScene, deleteScene, openScene, renameScene } from '../project/scenes.js';
+import { applyPerformanceSettings, performanceSettings } from '../engine/performance.js';
 
 let source = null, active = false, connected = false, baseURL = '', authToken = '', clientId = '';
 let relayLink = null, mode = 'server'; // mode: 'server' (Node companion over SSE) or 'relay' (Cloudflare Worker over WebSocket)
+let restoreTimer = null;
 const listeners = new Set();
+const MCP_CONFIG_KEY = 'mcpConfig';
 export const mcpStatus = () => ({ active, connected, baseURL, mode, endpoint: mode === 'relay' ? (relayLink?.endpoint || '') : (baseURL ? `${baseURL}/mcp` : ''), clientId: mode === 'relay' ? '' : clientId });
 export function onMcpStatus(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 function notify() { const s = mcpStatus(); listeners.forEach(fn => fn(s)); bus.emit('mcp-status', s); }
@@ -58,11 +64,29 @@ const boneScope = id => {
 };
 const decodeBase64 = s => Uint8Array.from(atob(String(s).replace(/^data:[^,]+,/, '')), c => c.charCodeAt(0));
 
+const faceFor = (id, create) => { const node = id ? nodeOf(id, false) : app.selected; if (!node) throw new Error(id ? 'Object not found.' : 'Select a character or give an id.'); let f = Face.faceOf(node); if (!f && create) f = Face.attachFace(node, { preset: typeof create === 'string' ? create : 'smile' }); if (!f) throw new Error('This object has no face yet. Call face.apply with a preset to add one.'); return f; };
 export async function dispatchMcpTool(name, a = {}) {
   const n = nodeOf(a.id || a.meshId || a.targetId || a.characterId);
   switch (name) {
     case 'studio.get_ui_inventory': await new Promise(resolve => requestAnimationFrame(() => resolve())); return uiInventory();
-    case 'studio.get_state': return { project: app.projectName, fps: app.fps, frame: app.frame, start: app.start, end: app.end, resolution: app.res, playing: app.playing, selected: app.selected ? nodeInfo(app.selected) : null, activeCamera: app.activeCam ? nodeInfo(app.activeCam) : null, objectCount: allEditorNodes().length, objects: allEditorNodes().map(nodeInfo), assetCount: assets.size };
+    case 'studio.get_state': return { project: app.projectName, fps: app.fps, frame: app.frame, start: app.start, end: app.end, resolution: app.res, playing: app.playing, selected: app.selected ? nodeInfo(app.selected) : null, activeCamera: app.activeCam ? nodeInfo(app.activeCam) : null, objectCount: allEditorNodes().length, objects: allEditorNodes().map(nodeInfo), assetCount: assets.size, performance: performanceSettings() };
+    case 'performance.get_settings': return performanceSettings();
+    case 'performance.set_settings': {
+      const allowed = new Set(['vertexRatio','shadows','lights','frustumCulling','cullingDistance','rawMode']);
+      for (const [key, value] of Object.entries(a)) {
+        if (key === 'clientId') continue;
+        if (!allowed.has(key)) throw new Error(`Unsupported performance setting: ${key}`);
+        if (['vertexRatio','cullingDistance'].includes(key)) {
+          const num = Number(value);
+          if (!Number.isFinite(num)) throw new Error(`${key} must be numeric`);
+          if (key === 'vertexRatio' && (num < 0.05 || num > 1)) throw new Error('vertexRatio must be between 0.05 and 1');
+          if (key === 'cullingDistance' && (num < 10 || num > 800)) throw new Error('cullingDistance must be between 10 and 800');
+          app.performance[key] = num;
+        } else app.performance[key] = !!value;
+      }
+      await applyPerformanceSettings();
+      return performanceSettings();
+    }
     case 'scene.list_objects': return allEditorNodes().filter(o => !a.kind || kindOf(o) === a.kind).map(nodeInfo);
     case 'scene.find_objects': { const q = String(a.query || '').trim().toLowerCase(); return allEditorNodes().filter(o => (!a.kind || kindOf(o) === a.kind) && (!q || String(o.name || '').toLowerCase().includes(q) || kindOf(o).toLowerCase().includes(q))).map(nodeInfo); }
     case 'scene.add_object': {
@@ -86,6 +110,12 @@ export async function dispatchMcpTool(name, a = {}) {
     case 'scene.set_parent': { const x = nodeOf(a.id, false), p = a.parentId ? nodeOf(a.parentId, false) : null; if (!x) throw new Error('Child object not found.'); if (a.parentId && !p) throw new Error('Parent object not found.'); reparent(x, p); return nodeInfo(x); }
     case 'scene.create_group': { const g = addGroup(a.name || 'Group'); if (a.position) g.position.copyFromFloats(...a.position); return nodeInfo(g); }
     case 'scene.create_empty': { const e = addEmpty(a.name || 'Empty', a.position || [0, 0, 0]); return nodeInfo(e); }
+    case 'scene.list_scenes': return { active: activeScene(), scenes: listScenes() };
+    case 'scene.create_scene': return { created: await createScene(a.name), active: activeScene(), scenes: listScenes() };
+    case 'scene.duplicate_scene': return { duplicated: await duplicateScene(a.id, a.name), active: activeScene(), scenes: listScenes() };
+    case 'scene.delete_scene': return { deleted: await deleteScene(a.id), active: activeScene(), scenes: listScenes() };
+    case 'scene.open_scene': return { opened: await openScene(a.id), active: activeScene(), scenes: listScenes() };
+    case 'scene.rename_scene': return { renamed: await renameScene(a.id, a.name), active: activeScene(), scenes: listScenes() };
     case 'scene.set_pivot_mode': { if (a.id) { const x = nodeOf(a.id, false); if (!x) throw new Error('Object not found.'); select(x); } if (!['origin','custom','cursor'].includes(a.mode)) throw new Error('Pivot mode must be origin, custom or cursor.'); setPivotMode(a.mode); return { mode: app.pivotMode, selected: app.selected ? nodeInfo(app.selected) : null }; }
     case 'scene.set_custom_pivot': { const x = nodeOf(a.id, false); if (!x) throw new Error('Object not found.'); if (!Array.isArray(a.position) || a.position.length !== 3) throw new Error('position must be [x,y,z].'); select(x); setCustomPivot(x, Vector3.FromArray(a.position)); return { object: x.name, pivotWorld: a.position, mode: app.pivotMode }; }
     case 'scene.set_3d_cursor': { if (!Array.isArray(a.position) || a.position.length !== 3) throw new Error('position must be [x,y,z].'); setCursorPosition(Vector3.FromArray(a.position)); return { cursorPosition: app.cursorPosition }; }
@@ -200,6 +230,24 @@ export async function dispatchMcpTool(name, a = {}) {
     case 'rig.key_pose': keyPose(boneScope(a.id)); return { keyed: true, frame: app.frame, bones: boneScope(a.id)?.length ?? allBones().length };
     case 'rig.mirror_pose': mirrorPose(boneScope(a.id)); return { mirrored: true, bones: boneScope(a.id)?.length ?? allBones().length };
     case 'rig.set_xray': setXray(!!a.enabled); return { xray: app.xray };
+    case 'face.list_presets': { const q = String(a.query || '').toLowerCase(); return Face.allPresets().filter(p => (!a.category || p.cat.toLowerCase() === String(a.category).toLowerCase()) && (!q || (p.id + ' ' + p.name + ' ' + p.cat).toLowerCase().includes(q))).map(p => ({ id: p.id, name: p.name, category: p.cat, eyes: p.eye, brows: p.brow, mouth: p.mouth, effects: Object.keys(p.fx || {}).filter(k => p.fx[k] > 0) })); }
+    case 'face.list_options': return { categories: Face.PRESET_CATEGORIES, eyeStyles: Object.entries(Face.EYES).map(([id, d]) => ({ id, label: d.label })), browStyles: Object.entries(Face.BROWS).map(([id, d]) => ({ id, label: d.label })), mouthStyles: Object.entries(Face.MOUTHS).map(([id, d]) => ({ id, label: d.label })), effects: Face.EFFECT_ORDER.map(id => ({ control: 'fx.' + id, label: Face.EFFECTS[id].label, range: [0, 1.5] })),
+      poseControls: Face.PARAMS.map(p => ({ control: p.key, group: p.group, label: p.label, range: [p.min, p.max], default: 0, description: p.desc })), strengthControls: Face.STRENGTH_PARAMS.map(p => ({ control: p.key, range: [0, 2], default: 1, description: p.desc })), otherControls: Face.EXTRA_PARAMS.map(p => ({ control: p.key, range: [p.min, p.max], description: p.desc })), colorControls: ['ink', 'iris', 'accent'], keyGroups: Object.keys(Face.KEY_GROUPS).concat('all'),
+      note: 'Pose controls are ADJUSTMENTS added on top of the face (0 = as designed). Numeric controls blend between keys; style/colour controls are step keys.' };
+    case 'face.get': { const f = faceFor(a.id); return Face.faceInfo(f); }
+    case 'face.apply': { const f = faceFor(a.id, a.preset); const key = a.frame !== undefined; if (a.preset) Face.applyPreset(f, a.preset, { keepAdjustments: !!a.keepAdjustments, key, frame: a.frame ?? app.frame, interp: a.interp }); if (a.strength !== undefined) Face.setControl(f, 'strength', a.strength, { key, frame: a.frame ?? app.frame, interp: a.interp }); go(app.frame); return { face: f.name, preset: f.metadata.face.style, keyedAt: key ? a.frame : null }; }
+    case 'face.set': { const f = faceFor(a.id, 'smile'); const v = { ...(a.params || {}) }; for (const k of ['eyeStyle', 'browStyle', 'mouthStyle', 'ink', 'iris', 'accent']) if (a[k] !== undefined) v[k] = a[k]; for (const [e, x] of Object.entries(a.effects || {})) v['fx.' + e] = x; const key = !!a.key || a.frame !== undefined; Face.setControls(f, v, { key, frame: a.frame ?? app.frame, interp: a.interp }); go(app.frame); return { face: f.name, set: Object.keys(v), keyedAt: key ? (a.frame ?? app.frame) : null }; }
+    case 'face.key': { const f = faceFor(a.id); const n2 = Face.keyControls(f, a.controls || a.group || 'all', a.frame ?? app.frame, { interp: a.interp }); return { face: f.name, controlsKeyed: n2, frame: a.frame ?? app.frame }; }
+    case 'face.animate': { const f = faceFor(a.id, 'smile'); const c = Face.animateFace(f, a.keys || []); go(app.frame); return { face: f.name, keysWritten: c, tracks: Face.faceInfo(f).tracks.map(t => t.control) }; }
+    case 'face.remove': { Face.removeFace(faceFor(a.id)); return { removed: true }; }
+    case 'face.refit': { Face.refitFace(faceFor(a.id)); return { refit: true }; }
+    case 'face.randomize': { const f = faceFor(a.id, 'smile'); return Face.randomizeFace(f, a.seed); }
+    case 'face.save_preset': { const f = faceFor(a.id); return { saved: Face.saveAsPreset(f, a.name) }; }
+    case 'face.delete_preset': Face.deletePreset(a.id); return { deleted: a.id };
+    case 'face.preview': { const ids = a.presets?.length ? a.presets : null, size = Math.max(64, Math.min(512, a.size || 256)); let cv;
+      if (ids) { const cols = Math.min(ids.length, a.columns || 4), rows2 = Math.ceil(ids.length / cols); cv = document.createElement('canvas'); cv.width = cols * size; cv.height = rows2 * size; const cx = cv.getContext('2d'); ids.forEach((id, i) => { if (!Face.getPreset(id)) throw new Error(`Unknown face preset ${id}`); cx.drawImage(Face.renderPreview(id, size), (i % cols) * size, Math.floor(i / cols) * size); }); }
+      else cv = Face.renderPreview(faceFor(a.id).metadata.face, size);
+      return { __imageDataUrl: cv.toDataURL('image/png'), name: ids ? ids.join(', ') : 'current face' }; }
     case 'expression.apply': { const target = n; if (!target) throw new Error('Select a character or face mesh.'); return { targetsUpdated: applyExpression(target, a.name, a.amount ?? 1) }; }
     case 'expression.key': { const target = n; if (!target) throw new Error('Select a character or face mesh.'); keyExpression(target, a.name, a.frame ?? app.frame, a.amount ?? 1); return { keyed: a.name, frame: a.frame ?? app.frame }; }
     case 'expression.list': return expressionLibrary();
@@ -232,7 +280,7 @@ export async function dispatchMcpTool(name, a = {}) {
     case 'library.sketchfab_connect': await sfConnect(a.apiToken); return { ...sketchfabStatus() };
     case 'library.sketchfab_set_oauth_token': return await sfSetDownloadToken(a.oauthAccessToken);
     case 'library.sketchfab_disconnect': sfDisconnect(); return { disconnected: true };
-    case 'library.search_sketchfab': { const r = await sfSearch(a.query || '', null, a.sortBy || '-relevance'); return { results: r.items.slice(0, Math.max(1, Math.min(24, a.limit ?? 12))).map(x => ({ ...x, thumbnailUrl: x.thumb, page: x.page })), count: r.items.length, next: r.next, note: 'Use library.preview_thumbnail with a result thumbnailUrl before importing. Downloads require an authorized OAuth2 access token.' }; }
+    case 'library.search_sketchfab': { const r = await sfSearch(a.query || '', null, a.sortBy || '-relevance'); return { results: r.items.slice(0, Math.max(1, Math.min(24, a.limit ?? 12))).map(x => ({ ...x, thumbnailUrl: x.thumb, page: x.page })), count: r.items.length, next: r.next, note: 'Use library.preview_thumbnail with a result thumbnailUrl before importing. Imports try the connected API token first; a previously saved OAuth token is only a fallback.' }; }
     case 'library.get_sketchfab_model': return await sfGetModel(a.modelId);
     case 'library.get_polyhaven_asset': return await phGetAssetInfo(a.assetId, a.type || 'models');
     case 'library.get_polyhaven_files': return await phGetFiles(a.assetId);
@@ -413,15 +461,33 @@ export async function resetRelaySecret() {
   const url = baseURL; return connectMcpBridge(url, '', { freshSecret: true });
 }
 
+export async function restoreMcpConnection() {
+  let config;
+  try { config = await getSetting(MCP_CONFIG_KEY); } catch (error) { console.warn('MCP config restore', error); return false; }
+  if (!config?.serverURL) return false;
+  const attempt = async () => {
+    try { await connectMcpBridge(config.serverURL, config.token || ''); return true; }
+    catch (error) {
+      console.warn('MCP auto-connect', error);
+      restoreTimer = setTimeout(attempt, 10000);
+      return false;
+    }
+  };
+  return attempt();
+}
+
 export async function connectMcpBridge(serverURL, token = '', opts = {}) {
-  disconnectMcpBridge();
+  if (restoreTimer) { clearTimeout(restoreTimer); restoreTimer = null; }
+  disconnectMcpBridge(false);
   let u; try { u = new URL(serverURL); } catch { throw new Error('Enter a complete server URL such as http://localhost:8787 or https://blendr-relay.yourname.workers.dev'); }
   if (!['http:', 'https:'].includes(u.protocol)) throw new Error('MCP server URL must use HTTP or HTTPS.');
   // Accept a pasted endpoint too. (URL.pathname can never be '', so strip the slash on the string, not the URL.)
   const path = u.pathname.replace(/\/s\/[^/]+\/mcp\/?$/, '').replace(/\/mcp\/?$/, '').replace(/\/+$/, '');
   baseURL = u.origin + path; authToken = token.trim(); clientId = globalThis.crypto?.randomUUID?.() || `blendr-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const found = await probe(baseURL, authToken);
-  if (found.kind === 'relay') return connectViaRelay(!!opts.freshSecret);
+  let result;
+  if (found.kind === 'relay') result = await connectViaRelay(!!opts.freshSecret);
+  else {
   mode = 'server'; setAssetApiProxy(baseURL, authToken);
   const info = found.info;
   const query = new URLSearchParams({ clientId }); if (authToken) query.set('token', authToken);
@@ -434,10 +500,16 @@ export async function connectMcpBridge(serverURL, token = '', opts = {}) {
   });
   source.onerror = () => { if (connected) status('MCP bridge connection interrupted; reconnecting…', true); connected = false; notify(); };
   active = true; notify();
-  return { endpoint: `${baseURL}/mcp`, tools: info.tools || 0, clientId, mode: 'server' };
+    result = { endpoint: `${baseURL}/mcp`, tools: info.tools || 0, clientId, mode: 'server' };
+  }
+  try { await putSetting(MCP_CONFIG_KEY, { serverURL: baseURL, token: authToken, mode: result.mode, savedAt: Date.now() }); }
+  catch (error) { console.warn('MCP config save', error); }
+  return result;
 }
-export function disconnectMcpBridge() {
+export function disconnectMcpBridge(clearConfig = true) {
+  if (restoreTimer) { clearTimeout(restoreTimer); restoreTimer = null; }
   source?.close(); source = null;
   const link = relayLink; relayLink = null; link?.close();
   connected = false; active = false; mode = 'server'; setAssetApiProxy('', ''); notify();
+  if (clearConfig) void deleteSetting(MCP_CONFIG_KEY).catch(error => console.warn('MCP config clear', error));
 }

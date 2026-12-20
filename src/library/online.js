@@ -9,8 +9,11 @@ import { meshesOf } from '../scene/registry.js';
 import { select } from '../scene/selection.js';
 import { assignImage } from '../scene/materials.js';
 import { addAsset } from '../scene/assets.js';
+import { getSetting, putSetting, deleteSetting } from '../project/storage.js';
 
 const SF = 'https://api.sketchfab.com/v3', PH = 'https://api.polyhaven.com', PH_THUMB = id => `https://cdn.polyhaven.com/asset_img/thumbs/${id}.png?width=256&height=256`;
+const SKETCHFAB_CONFIG_KEY = 'sketchfabConfig';
+let sketchfabRestoreTimer = null;
 let apiProxyBase = '', apiProxyToken = '';
 export function setAssetApiProxy(base = '', token = '') { apiProxyBase = String(base || '').replace(/\/$/, ''); apiProxyToken = String(token || ''); }
 function phUrl(path) { if (!apiProxyBase) fail('Connect the editor to the Blendr Studio MCP server first. The server provides the Poly Haven API proxy and required application User-Agent.'); return `${apiProxyBase}/proxy/polyhaven${path}`; }
@@ -34,20 +37,50 @@ async function sfJson(url) {
   if (r.status === 401 || r.status === 403) fail('Sketchfab rejected the token. Paste the API token from Settings ▸ Password & API (not an OAuth token).');
   if (!r.ok) fail(`Sketchfab error ${r.status}`); return r.json();
 }
-export async function sfConnect(token) {
+export async function sfConnect(token, { remember = true, silent = false } = {}) {
+  if (sketchfabRestoreTimer) { clearTimeout(sketchfabRestoreTimer); sketchfabRestoreTimer = null; }
   token = token.trim(); if (!token) fail('Paste your Sketchfab API token first');
   sketchfab.token = token; try { sketchfab.user = await sfJson(`${SF}/me`); } catch (e) { sketchfab.token = ''; sketchfab.user = null; throw e; }
-  status(`Connected to Sketchfab as ${sketchfab.user.displayName || sketchfab.user.username}`); bus.emit('library'); return sketchfab.user;
+  if (remember) {
+    try { await putSetting(SKETCHFAB_CONFIG_KEY, { apiToken: token, downloadToken: sketchfab.downloadToken || '', savedAt: Date.now() }); }
+    catch (error) { console.warn('Sketchfab config save', error); }
+  } else {
+    try { await deleteSetting(SKETCHFAB_CONFIG_KEY); }
+    catch (error) { console.warn('Sketchfab config clear', error); }
+  }
+  if (!silent) status(`Connected to Sketchfab as ${sketchfab.user.displayName || sketchfab.user.username}`);
+  bus.emit('library'); return sketchfab.user;
 }
-export async function sfSetDownloadToken(token) {
+export async function sfSetDownloadToken(token, { silent = false } = {}) {
   token = String(token || '').trim(); if (!token) fail('Paste a Sketchfab OAuth 2 access token first');
   let r; try { r = await fetch(`${SF}/me`, { headers: { Authorization: `Bearer ${token}` } }); } catch { fail('Could not reach Sketchfab to verify the OAuth token'); }
   if (!r.ok) fail(`Sketchfab OAuth token was rejected (${r.status}). Use a user OAuth2 access token, not the API token.`);
   const user = await r.json(); sketchfab.downloadToken = token;
-  status(`Sketchfab downloads authorized as ${user.displayName || user.username}`); bus.emit('library');
+  try { await putSetting(SKETCHFAB_CONFIG_KEY, { apiToken: sketchfab.token, downloadToken: token, savedAt: Date.now() }); }
+  catch (error) { console.warn('Sketchfab download config save', error); }
+  if (!silent) status(`Sketchfab downloads authorized as ${user.displayName || user.username}`);
+  bus.emit('library');
   return { user: user.displayName || user.username || 'Sketchfab user', downloadAuthorized: true };
 }
-export function sfDisconnect() { sketchfab.token = ''; sketchfab.downloadToken = ''; sketchfab.user = null; saveToken(''); bus.emit('library'); }
+export function sfDisconnect() { if (sketchfabRestoreTimer) { clearTimeout(sketchfabRestoreTimer); sketchfabRestoreTimer = null; } sketchfab.token = ''; sketchfab.downloadToken = ''; sketchfab.user = null; saveToken(''); void deleteSetting(SKETCHFAB_CONFIG_KEY).catch(error => console.warn('Sketchfab config clear', error)); bus.emit('library'); }
+
+export async function restoreSketchfabConnection() {
+  let config;
+  try { config = await getSetting(SKETCHFAB_CONFIG_KEY); } catch (error) { console.warn('Sketchfab config restore', error); return false; }
+  if (!config?.apiToken) return false;
+  const attempt = async () => {
+    try {
+      await sfConnect(config.apiToken, { remember: true, silent: true });
+      if (config.downloadToken) await sfSetDownloadToken(config.downloadToken, { silent: true });
+      return true;
+    } catch (error) {
+      console.warn('Sketchfab auto-connect', error);
+      sketchfabRestoreTimer = setTimeout(attempt, 10000);
+      return false;
+    }
+  };
+  return attempt();
+}
 /** Returns only free-to-download Sketchfab results. The download API supplies glTF archives. */
 export async function sfSearch(query, cursorUrl, sortBy = '-relevance') {
   if (!sketchfab.token) fail('Connect to Sketchfab first');
@@ -69,18 +102,50 @@ export async function sfGetModel(id) {
   if (!/^[a-f0-9]{32}$/i.test(String(id))) fail('Sketchfab model ID must be a 32-character model UID');
   const d = await sfJson(`${SF}/models/${id}`);
   const thumb = (d.thumbnails?.images || []).slice().sort((a, b) => Math.abs(a.width - 512) - Math.abs(b.width - 512))[0]?.url || (d.thumbnails?.images || [])[0]?.url;
-  return { src: 'sketchfab', id: d.uid, name: d.name, description: d.description || '', author: d.user?.displayName || d.user?.username, license: d.license?.label || 'Check model license', faces: d.faceCount, vertices: d.vertexCount, downloadable: !!d.isDownloadable, thumb, thumbnailUrl: thumb, page: d.viewerUrl, price: d.price || 0, animationCount: d.animationCount || 0, materialCount: d.materialCount || 0, textureCount: d.textureCount || 0, publishedAt: d.publishedAt || null };
+  return { src: 'sketchfab', id: d.uid, name: d.name, description: d.description || '', author: d.user?.displayName || d.user?.username, license: d.license?.label || 'Check model license', faces: d.faceCount, vertices: d.vertexCount, downloadable: d.isDownloadable !== false, thumb, thumbnailUrl: thumb, page: d.viewerUrl, price: d.price || 0, animationCount: d.animationCount || 0, materialCount: d.materialCount || 0, textureCount: d.textureCount || 0, publishedAt: d.publishedAt || null };
 }
 async function sfDownload(m) {
-  if (!sketchfab.downloadToken) fail('Sketchfab model downloads require a user OAuth2 access token. Set it with library.sketchfab_set_oauth_token; the regular API token only enables search and metadata.');
-  let response; try { response = await fetch(`${SF}/models/${m.id}/download`, { headers: { Authorization: `Bearer ${sketchfab.downloadToken}` } }); } catch { fail('Could not contact the Sketchfab download API'); }
-  if (response.status === 401 || response.status === 403) fail('Sketchfab rejected the OAuth access token or the model is not downloadable by this account. Re-authorize Sketchfab and try again.');
-  if (!response.ok) fail(`Sketchfab download request failed (${response.status})`);
+  if (!sketchfab.token) fail('Connect Sketchfab with your API token before importing a model.');
+
+  // Try the API token the user already entered first. Sketchfab's general Data API
+  // documents API-token auth as `Authorization: Token ...`. Some accounts may
+  // also have an OAuth token saved from an older editor version; use that only as
+  // a fallback, never as a prerequisite for clicking Add / Import.
+  const auth = [{ label: 'API token', value: `Token ${sketchfab.token}` }];
+  if (sketchfab.downloadToken && sketchfab.downloadToken !== sketchfab.token) {
+    auth.push({ label: 'saved OAuth access token', value: `Bearer ${sketchfab.downloadToken}` });
+  }
+
+  let response = null, lastAuthError = null;
+  for (const candidate of auth) {
+    try {
+      response = await fetch(`${SF}/models/${m.id}/download`, {
+        headers: { Authorization: candidate.value }
+      });
+    } catch {
+      fail('Could not contact the Sketchfab Download API. Check your internet connection and try again.');
+    }
+    if (response.ok) break;
+    if (response.status === 401 || response.status === 403) {
+      lastAuthError = `${candidate.label} was rejected (HTTP ${response.status}).`;
+      response = null;
+      continue;
+    }
+    if (response.status === 404) fail('Sketchfab could not provide this model download. The creator may have disabled downloads, or the model may no longer be available.');
+    if (response.status === 429) fail('Sketchfab rate-limited the download request. Wait a little and try again.');
+    let detail = '';
+    try { const errorBody = await response.clone().json(); detail = errorBody.detail || errorBody.error || ''; } catch { /* response may not contain JSON */ }
+    fail(`Sketchfab download request failed (${response.status})${detail ? `: ${detail}` : ''}`);
+  }
+  if (!response) {
+    fail(`Sketchfab refused the download request. ${lastAuthError || 'The token was not accepted.'} Your API token was tried directly. Sketchfab's published Download API examples currently show a user OAuth2 Bearer token for this endpoint, even though API tokens work for other authenticated Data API calls. The model must also have downloads enabled by its creator.`);
+  }
+
   const d = await response.json();
   const archive = d.gltf?.url ? { url: d.gltf.url, ext: '.zip' } : d.glb?.url ? { url: d.glb.url, ext: '.glb' } : null;
   if (!archive) fail('Sketchfab did not provide a downloadable glTF archive or GLB for this model.');
-  let r; try { r = await fetch(archive.url); } catch { fail('Model archive download was blocked by the network'); }
-  if (!r.ok) fail('Model archive download failed (' + r.status + ')');
+  let r; try { r = await fetch(archive.url); } catch { fail('Model archive download was blocked by the network.'); }
+  if (!r.ok) fail('Model archive download failed (' + r.status + '). Request a fresh download link and try again.');
   const file = new File([await r.blob()], (m.name || m.id) + archive.ext);
   return archive.ext === '.zip' ? importZip(file) : importModelFile(file);
 }

@@ -18,6 +18,8 @@ import { serializeTracks, restoreTracks, clearTracks, rebuildAfterSceneChange, g
 import { serializeCuts, restoreCuts, setActiveCamera, cuts, looks } from '../anim/cuts.js';
 import { serializeWorld, restoreWorld, applyWorld } from '../engine/environment.js';
 import { applyFilm, setSSAO } from '../engine/film.js';
+import { applyPerformanceSettings } from '../engine/performance.js';
+import { captureTextureAssets } from '../scene/materials.js';
 
 export const FORMAT = 'BLENDR_BABYLON_PROJECT';
 const parts = new Map(); // extension name -> {save():data, load(data), reset()}
@@ -52,13 +54,14 @@ function ser(n) {
 }
 
 export function serializeProject() {
-  const nodes = []; editorRoots().forEach(r => walk(r, n => { if (!n.metadata.pickHandle && !n.metadata.persistent && n.metadata.kind) nodes.push(ser(n)); }));
+  const nodes = []; editorRoots().forEach(r => walk(r, n => { if (!n.metadata.pickHandle && !n.metadata.persistent && n.metadata.kind && n.metadata.kind !== 'face') nodes.push(ser(n)); }));
   const ext = {}; parts.forEach((p, k) => { try { ext[k] = p.save(); } catch (e) { console.warn('save part', k, e); } });
-  return { format: FORMAT, version: 1, name: app.projectName, fps: app.fps, start: app.start, end: app.end, res: app.res, quality: app.quality, fx: { ...app.fx }, film: { ...app.film },
+  return { format: FORMAT, version: 1, name: app.projectName, fps: app.fps, start: app.start, end: app.end, res: app.res, quality: app.quality, counter: app.counter, fx: { ...app.fx }, film: { ...app.film }, performance: { ...app.performance },
     world: serializeWorld(), nodes, tracks: serializeTracks(), cuts: serializeCuts(), ext, groundId: app.groundId };
 }
 
 export async function exportProjectBlob() {
+  await captureTextureAssets();
   const data = serializeProject(), zip = new JSZip();
   zip.file('project.json', JSON.stringify(data));
   const index = [];
@@ -80,7 +83,7 @@ export function clearScene({ keepAssets = false } = {}) {
   parts.forEach(p => p.reset?.());
 }
 
-export async function newProject() { clearScene(); Object.assign(app.fx, { post: false, dof: false, ssao: false }); setSSAO(false); Object.assign(app.film, DEFAULT_FILM); app.projectName = 'My Movie'; await hooks.defaultScene?.(); go(0); bus.emit('hierarchy'); status('New project'); }
+export async function newProject() { clearScene(); Object.assign(app.fx, { post: false, dof: false, ssao: false }); setSSAO(false); Object.assign(app.film, DEFAULT_FILM); app.projectName = 'My Movie'; await hooks.defaultScene?.(); go(0); await applyPerformanceSettings(); bus.emit('hierarchy'); status('New project'); }
 
 export async function loadProjectFile(file) {
   const zip = await JSZip.loadAsync(await file.arrayBuffer());
@@ -94,8 +97,9 @@ export async function loadProjectFile(file) {
 
 export async function restoreProject(data, { keepAssets = false } = {}) {
   clearScene({ keepAssets: true });
-  app.projectName = data.name || 'My Movie'; app.fps = data.fps || 24; app.start = data.start ?? 0; app.end = data.end ?? 120; app.res = data.res || [1280, 720]; app.quality = data.quality ?? 8;
+  app.projectName = data.name || 'My Movie'; app.fps = data.fps || 24; app.start = data.start ?? 0; app.end = data.end ?? 120; app.res = data.res || [1280, 720]; app.quality = data.quality ?? 8; app.counter = data.counter ?? app.counter;
   Object.assign(app.fx, data.fx || {}); Object.assign(app.film, DEFAULT_FILM, data.film || {}); restoreWorld(data.world); app.groundId = data.groundId;
+  Object.assign(app.performance, data.performance || {});
   const depth = n => { let d = 0, p = n.parent; while (p) { d++; p = data.nodes.find(x => x.id === p); } return d; };
   const byIdD = Object.fromEntries(data.nodes.map(n => [n.id, n])); const dep = n => { let d = 0, p = n.parent; while (p) { d++; p = byIdD[p]?.parent; } return d; };
   const order = [...data.nodes].sort((a, b) => dep(a) - dep(b));
@@ -107,6 +111,7 @@ export async function restoreProject(data, { keepAssets = false } = {}) {
   // SSAO is a separate pipeline: reconcile it after restored cameras have registered.
   setSSAO(!!app.fx.ssao);
   applyWorld(); applyFilm(); rebuildAfterSceneChange(); bus.emit('hierarchy'); bus.emit('film'); bus.emit('world'); bus.emit('range'); go(0);
+  await applyPerformanceSettings();
 }
 
 function build(d) {
@@ -120,7 +125,10 @@ function build(d) {
       tag(m, 'mesh', { id: d.id }); m.receiveShadows = d.receive ?? true; if (d.visibility != null) m.visibility = d.visibility;
       if (d.mat) { const mt = makeMaterial(d.name + ' Material', { color: d.mat.c, roughness: d.mat.r, metallic: d.mat.m, emissive: d.mat.e, emissiveIntensity: d.mat.ei, alpha: d.mat.a });
         mt.environmentIntensity = d.mat.env ?? 1; mt.backFaceCulling = d.mat.bf !== false; if (d.mat.cc) { mt.clearCoat.isEnabled = true; mt.clearCoat.intensity = d.mat.cc; } if (d.mat.sh) { mt.sheen.isEnabled = true; mt.sheen.intensity = d.mat.sh; } mt.indexOfRefraction = d.mat.ior ?? 1.5;
-        m.material = mt; for (const [slot, aid] of Object.entries(d.mat.slots || {})) { try { assignImage(m, slot, aid, d.mat.tile); } catch { /* missing asset */ } } }
+        m.material = mt; for (const [slot, aid] of Object.entries(d.mat.slots || {})) {
+          try { assignImage(m, slot, aid, d.mat.tile); }
+          catch (error) { console.warn('restore model texture', d.name, slot, error); }
+        } }
       registerMeshForShadows(m); return m;
     }
     case 'group': { const n = new TransformNode(d.name, app.scene); return tag(n, 'group', { id: d.id }); }

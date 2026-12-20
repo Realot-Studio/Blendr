@@ -41,14 +41,14 @@ Primitives, lights (sun/point/spot + three-point), cameras with cuts, keyframes 
 timeline + graph editor with per-key interpolation, camera moves, clips + walk cycle, armatures, auto/manual skinning, weight paint, IK (CCD),
 expression library (morph targets), Movie Kit (guided movie workflow, camera shot list, props, scatter, water, titles, dialogue captions, transitions), cinematic grading, image overlay clips,
 audio clips (trim/split/fades/waveform), render to still / PNG zip / WebM (frame-by-frame or realtime, audio mixed in, preview before download),
-`.blendr` project archives (embedded assets), online Sketchfab / Poly Haven library, multi-scene + IndexedDB autosave, `window.Blendr` scripting + Script console.
+`.blendr` project archives (embedded assets), online Sketchfab / Poly Haven library, multi-scene workspaces with full IndexedDB scene/asset/settings persistence and automatic restart restore, `window.Blendr` scripting + Script console.
 
 Rigging: Show Bones + Joints reveals a skeleton overlay and small selectable joint markers. Select a joint and use Rigging → Rotation hinge → Pick hinge point on mesh to set a custom pivot; Reset restores the joint pivot. New projects start with post-processing off; enable it in Camera & FX when wanted.
 
 Shortcuts: Ctrl/Cmd+Z undo · Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y redo · Q/W/E/R/H tools · X space · G snap · K auto-key · I key · Space play · 0 camera view · D duplicate · Del delete · ←/→ frame.
 
 ## Online library (Library tab)
-- **Sketchfab**: connect with your Sketchfab *API token* (Settings → Password & API) to search models and retrieve metadata/thumbnails. Downloads use a separate user **OAuth2 access token**; enter that token with **Enable model downloads** or the MCP tool `library.sketchfab_set_oauth_token`. Search results are limited to models flagged downloadable and non-paid, but the AI/editor does not decide usage rights for you: check each model's license and retain attribution where required. Sketchfab model-page URLs can be imported directly when the model is downloadable and your account is authorized. A page URL never bypasses creator download permissions.
+- **Sketchfab**: connect with your Sketchfab *API token* (Settings → Password & API) to search models and retrieve metadata/thumbnails. The editor attempts model downloads with the same API token first. An older saved OAuth2 token can still be used as a fallback. Sketchfab's published Download API examples currently specify user OAuth2 Bearer authentication for that endpoint, so an API-token-only account may still receive an authorization error from Sketchfab; the editor no longer blocks the attempt or requires a second token before trying. Search results are limited to models flagged downloadable and non-paid, but the AI/editor does not decide usage rights for you: check each model's license and retain attribution where required. Sketchfab model-page URLs can be imported directly when the model is downloadable and your account is authorized. A page URL never bypasses creator download permissions.
 - **Poly Haven** (CC0, no API key): browse HDRIs, models and PBR texture sets. The MCP companion server proxies the Poly Haven metadata API and sends the application-specific User-Agent required by the live API; the Library panel credits Poly Haven in its UI. Use `library.get_polyhaven_files` to inspect formats, texture maps and resolutions before importing. HDRIs replace the world environment, models import as glTF, and PBR maps are stored as project image assets and assigned to a selected mesh where supported.
 - **Direct model URLs**: `.glb`, `.gltf`, `.obj`, `.stl`, and ZIP files can be imported when the host permits browser CORS and the file is a supported format. GLTF/OBJ companion files are fetched relative to the source URL. Imported assets retain author/license/URL credits where available.
 - This is the only part of the app that uses the network, and only when you use it. Models far too big/small are rescaled to ~2 units.
@@ -60,7 +60,7 @@ Skins/colours/accessories can later be added as materials or child meshes on tho
 
 ## Removed (on purpose)
 - Town / "create a movie with a script" JSON engine (cast, crowd, shots).
-- R6 avatar / character builder, procedural face texture and face painter. **The Expressions tab is a blendshape animator, not a face generator or a library of ready-made faces**: import a GLB/GLTF avatar head that already contains facial morph targets, select the avatar/head, open Expressions → Face model & setup guide, preview the Blendshape sliders, then Apply or Key a preset. OBJ and static meshes without morph targets cannot animate facial expressions.
+- R6 avatar / character builder. **The Expressions tab is a blendshape animator, not a face generator or a library of ready-made faces**: import a GLB/GLTF avatar head that already contains facial morph targets, select the avatar/head, open Expressions → Face model & setup guide, preview the Blendshape sliders, then Apply or Key a preset. OBJ and static meshes without morph targets cannot animate facial expressions.
 - The former Three.js/Town MCP relay. The new browser-bridged MCP server is documented below; the Script tab remains available for local JavaScript automation.
 
 ## Limits
@@ -69,6 +69,14 @@ Skins/colours/accessories can later be added as materials or child meshes on tho
 - Video export is WebM via MediaRecorder (browser-dependent). MP4 is not implemented.
 - Imported glTF animation clips can be previewed, not edited on the timeline.
 - Post-processing also affects image overlays (they're drawn inside the scene).
+
+## Persistence and loading
+- The active workspace is stored in IndexedDB: scene project data, imported asset blobs, scene order/active scene, MCP connection settings, and remembered Sketchfab API/OAuth tokens.
+- The exact leave state is also stored: timeline frame/playback state, selected object, active camera/camera view, editor orbit camera position, tool/space/snap/auto-key/pivot settings, 3D cursor, active workspace tab, panel open/scroll/control values, outliner collapse state and timeline zoom/scroll/key selection.
+- Imported model textures are captured as IndexedDB image assets before scene/project saves, then reattached to their materials after restart.
+- The Render tab includes edit-mode performance controls: low-poly quality, shadows, lights, frustum culling, culling distance and raw texture-free mode. Final still/sequence/video renders temporarily switch to full quality, full textures, shadows, lights and maximum camera distance, then restore edit settings.
+- On restart, Blendr restores the active scene and retries saved MCP connections. Sketchfab reconnects automatically when a remembered token is available; Poly Haven becomes available again when the saved MCP/relay proxy reconnects.
+- Babylon remains a local, tree-shaken vendor bundle. `node_modules` is build-only and is not loaded by the browser; switching to a CDN would make startup depend on network/CDN availability and would not reduce the browser's runtime bundle.
 
 ## Credits
 `default-character.glb`: "Roblox-type body (HAT)" by *aeo*, CC-BY-4.0. Babylon.js: Apache-2.0.
@@ -167,7 +175,7 @@ The exact names, descriptions and JSON input schemas for all 160 tools are in `m
 - **Asset libraries:** search Sketchfab and Poly Haven, inspect thumbnail images as real MCP image blocks, inspect Poly Haven file formats/resolutions, import Poly Haven models/HDRIs/PBR textures, import Sketchfab page URLs and direct model URLs.
 - **Movie output and scripting:** capture a rendered frame, render a storyboard sheet, export a PNG-sequence ZIP, export a WebM movie, read project data, export a complete `.blendr` archive, and run JavaScript through `script.execute`.
 
-For an asset workflow, an AI can call `library.search_polyhaven` or `library.search_sketchfab`, then call `library.preview_thumbnail` with a result's `thumbnailUrl`. The server fetches the image and returns actual MCP image content for visual inspection; the AI can inspect several candidates before choosing one to import. For Poly Haven it can call `library.get_polyhaven_files` to compare available resolutions/maps, then `library.import_polyhaven_asset`. For Sketchfab it can call `library.import_sketchfab_url` with the model page URL after the user's OAuth download token is enabled.
+For an asset workflow, an AI can call `library.search_polyhaven` or `library.search_sketchfab`, then call `library.preview_thumbnail` with a result's `thumbnailUrl`. The server fetches the image and returns actual MCP image content for visual inspection; the AI can inspect several candidates before choosing one to import. For Poly Haven it can call `library.get_polyhaven_files` to compare available resolutions/maps, then `library.import_polyhaven_asset`. For Sketchfab it can call `library.import_sketchfab_url` with the model page URL using the connected API token first (with any saved OAuth token as a fallback).
 
 An AI can use `render.storyboard` or `render.capture_frame` to inspect a visual result, then call `render.export_video` or `render.export_png_sequence` to retrieve the movie output. Export files are temporarily hosted by the MCP server and are cleaned up after one day or when the server restarts. `script.execute` exposes the `window.Blendr` scripting API as an advanced escape hatch for workflows not represented by a dedicated tool; its code runs with the editor page's privileges, so only connect trusted AI clients and protect remote servers with a token.
 
@@ -180,3 +188,6 @@ The Graph Editor has dedicated `graph.*` tools to list curves, sample/evaluate c
 ### Important practical limits
 
 This is a broad editor-control API, not a literally unlimited Blender replacement. The catalogue only advertises operations that are implemented in the editor; mesh editing is currently a focused set of real operations rather than a full Blender sculpt/retopology suite. There is no full Geometry Nodes, grease pencil, fluid simulation or full offline render-farm pipeline yet. Destructive subdivision and seam splitting are blocked for skinned meshes. Video output is WebM through the browser's MediaRecorder and codec support varies by browser; use PNG-sequence ZIP when video encoding is unavailable. Render memory, browser canvas limits and available disk/network bandwidth still constrain very large movies. The browser editor must remain open for live MCP commands to execute.
+
+## Faces tab (painted avatar faces)
+`src/face/` paints 2D Roblox-style faces (57 presets, 24 eye / 9 brow / 17 mouth styles, 22 extras) onto a plane that is a **child of the head** (`<Character> Face` in the Outliner). Faces tab: pick/switch a face, restyle parts and colours, set how strongly eyes/brows/mouth/extras act, and press ◆ (or Auto-key) to key anything. Style switches are step keys, numbers blend. MCP: `face.*` tools (list_presets, apply, set, key, animate, preview, ...). Script: `Blendr.face`.

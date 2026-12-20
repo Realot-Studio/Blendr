@@ -5,7 +5,7 @@ import { app, bus, status, fail, uid } from '../core/app.js';
 import { tag, uniqueName, isEditor, emitHierarchy, eulerizeTree, walk, byId } from './registry.js';
 import { registerMeshForShadows } from '../engine/shadows.js';
 import { addAsset, blobToDataURL } from './assets.js';
-import { ensurePBR } from './materials.js';
+import { ensurePBR, captureTextureAssets } from './materials.js';
 import { select } from './selection.js';
 import { registerImportedSkeleton } from '../rig/import-rig.js';
 
@@ -16,7 +16,7 @@ async function load(source, ext) {
 }
 
 /** Turn Babylon's loader result into editor objects under one group. */
-export function adoptResult(result, label, { credit, assetId, position, quiet } = {}) {
+export async function adoptResult(result, label, { credit, assetId, position, quiet } = {}) {
   const scene = app.scene;
   const top = new Set();
   const all = [...result.meshes, ...result.transformNodes];
@@ -37,6 +37,7 @@ export function adoptResult(result, label, { credit, assetId, position, quiet } 
   result.skeletons.forEach(sk => registerImportedSkeleton(sk, root));
   result.animationGroups.forEach((g, i) => { g.stop(); g.pause?.(); importedClips.push({ id: uid('ic'), name: g.name || `Clip ${i + 1}`, group: g, root: root.metadata.id, from: g.from, to: g.to }); });
   if (position) root.position.copyFromFloats(...position);
+  await captureTextureAssets();
   emitHierarchy(); bus.emit('clips'); if (!quiet) select(root);
   return root;
 }

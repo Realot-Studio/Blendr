@@ -15,6 +15,7 @@ import { cameraMove } from '../anim/moves.js';
 import { applyGrade } from '../engine/film.js';
 import { setCameraView } from '../engine/camview.js';
 import { applyExpression, keyExpression } from '../expressions/expressions.js';
+import * as Face from '../face/face.js';
 import { renderStill, renderPNGSequence, renderVideo } from '../render/render.js';
 import { saveProject, serializeProject, exportProjectBlob } from '../project/project.js';
 import { projectUVs, transformUVs, getUVInfo } from '../scene/uv.js';
@@ -38,6 +39,7 @@ export const Blendr = {
   go, play, pause, range: setRange, fps: setFps,
   camera: { make: createCamera, fromView: cameraFromView, active: n => setActiveCamera(resolve(n)), cut: (n, f) => cutTo(resolve(n), f), view: setCameraView, move: (n, t, o) => cameraMove(resolve(n), t, o) },
   lighting: applyLighting, grade: applyGrade, title: addTitle, caption: addCaption, scatter, autoRig: n => autoRigCharacter(resolve(n)),
+  face: { attach: (n, preset) => Face.attachFace(resolve(n) || app.selected, { preset }), of: n => Face.faceOf(resolve(n) || app.selected), apply: (n, id, o) => Face.applyPreset(Face.faceOf(resolve(n) || app.selected), id, o), set: (n, path, v, o) => Face.setControl(Face.faceOf(resolve(n) || app.selected), path, v, o), key: (n, what, f) => Face.keyControls(Face.faceOf(resolve(n) || app.selected), what, f), animate: (n, keys) => Face.animateFace(Face.faceOf(resolve(n) || app.selected), keys), presets: () => Face.allPresets().map(p => p.id), remove: n => Face.removeFace(Face.faceOf(resolve(n) || app.selected)) },
   expr: { apply: (n, e, a) => applyExpression(resolve(n), e, a), key: (n, e, f) => keyExpression(resolve(n), e, f) },
   model: { subdivide: (n, levels) => subdivideMesh(resolve(n) || app.selected, levels), normals: n => recalculateNormals(resolve(n) || app.selected), shading: (n, mode) => setShading(resolve(n) || app.selected, mode), mirror: (n, axis, offset) => mirrorMesh(resolve(n) || app.selected, axis, offset), applyTransforms: n => applyMeshTransforms(resolve(n) || app.selected), summary: n => meshSummary(resolve(n) || app.selected) },
   uv: { project: (n, mode) => projectUVs(resolve(n) || app.selected, mode), transform: (n, o) => transformUVs(resolve(n) || app.selected, o), info: n => getUVInfo(resolve(n) || app.selected) },
