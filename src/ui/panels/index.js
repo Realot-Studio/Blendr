@@ -6,6 +6,8 @@ import './animate.js';
 import './expressions.js';
 import '../../face/face.js';
 import './faces.js';
+import '../../clothes/outfit.js';
+import './wardrobe.js';
 import './assets-render.js';
 import './sequencer.js';
 import './library.js';

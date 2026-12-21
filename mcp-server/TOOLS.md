@@ -1150,3 +1150,9 @@ Remove the face from a character.
 
 - `id` (string) — Character / head / face id or name; defaults to the selection.
 
+
+## Wardrobe (avatar clothing)
+Dress the default character: separate **upper**, **outer** (jackets), **lower**, **socks**, **shoes**, plus **hair**, **hat**, **headphones**, **hairacc**, **face** (glasses/mask), **neck**, **back** (bags/wings/cape/tail) and **waist** (belts). 87 items, male/female/unisex, every item has 1–3 recolourable colours.
+`wardrobe.list_items`, `list_outfits`, `list_skins`, `get`, `equip`, `unequip`, `set_color`, `set_skin`, `apply_outfit`, `animate`, `clear`, `refit`, `preview`.
+Pass `frame` to any change (or use `wardrobe.animate`) to key it — outfit fields are step keys on the character row, so costume changes happen exactly at the frame.
+Scripting: `Blendr.wardrobe.equip('Character','upper','hoodie',['#8a8d96'])`, `Blendr.wardrobe.outfit('Character','coquette_pink')`.

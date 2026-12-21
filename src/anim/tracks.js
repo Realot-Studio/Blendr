@@ -29,6 +29,7 @@ export function resolveBase(owner, sub) {
   if (sub === 'meta') return n.metadata || null;
   if (sub === 'bone') return n.metadata.bone || null;
   if (sub === 'face') return n.metadata.face || null;
+  if (sub === 'outfit') return n.metadata.outfit || null;
   if (sub === 'hinge') return n.hingePivotNode || null;
   if (sub === 'pivot') return n.__editorPivotWrapper || n.hingePivotNode || null;
   if (sub.startsWith('morph:')) return n.morphTargetManager?.getTarget(+sub.slice(6)) || null;

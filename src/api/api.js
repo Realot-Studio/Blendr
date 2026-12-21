@@ -16,6 +16,7 @@ import { applyGrade } from '../engine/film.js';
 import { setCameraView } from '../engine/camview.js';
 import { applyExpression, keyExpression } from '../expressions/expressions.js';
 import * as Face from '../face/face.js';
+import * as Wd from '../clothes/outfit.js';
 import { renderStill, renderPNGSequence, renderVideo } from '../render/render.js';
 import { saveProject, serializeProject, exportProjectBlob } from '../project/project.js';
 import { projectUVs, transformUVs, getUVInfo } from '../scene/uv.js';
@@ -39,6 +40,7 @@ export const Blendr = {
   go, play, pause, range: setRange, fps: setFps,
   camera: { make: createCamera, fromView: cameraFromView, active: n => setActiveCamera(resolve(n)), cut: (n, f) => cutTo(resolve(n), f), view: setCameraView, move: (n, t, o) => cameraMove(resolve(n), t, o) },
   lighting: applyLighting, grade: applyGrade, title: addTitle, caption: addCaption, scatter, autoRig: n => autoRigCharacter(resolve(n)),
+  wardrobe: { equip: (n, slot, item, colors, o) => Wd.equip(resolve(n) || app.selected, slot, item, colors, o), unequip: (n, slot, o) => Wd.unequip(resolve(n) || app.selected, slot, o), color: (n, slot, i, c, o) => Wd.setColor(resolve(n) || app.selected, slot, i, c, o), skin: (n, c, o) => Wd.setSkin(resolve(n) || app.selected, c, o), outfit: (n, o, opt) => Wd.applyOutfit(resolve(n) || app.selected, o, opt), animate: (n, steps) => Wd.animateOutfit(resolve(n) || app.selected, steps), clear: (n, o) => Wd.clearAll(resolve(n) || app.selected, o), items: (slot, g) => Wd.listItems(slot, g), outfits: g => Wd.listOutfits(g), get: n => Wd.describe(Wd.rootOf(resolve(n) || app.selected)) },
   face: { attach: (n, preset) => Face.attachFace(resolve(n) || app.selected, { preset }), of: n => Face.faceOf(resolve(n) || app.selected), apply: (n, id, o) => Face.applyPreset(Face.faceOf(resolve(n) || app.selected), id, o), set: (n, path, v, o) => Face.setControl(Face.faceOf(resolve(n) || app.selected), path, v, o), key: (n, what, f) => Face.keyControls(Face.faceOf(resolve(n) || app.selected), what, f), animate: (n, keys) => Face.animateFace(Face.faceOf(resolve(n) || app.selected), keys), presets: () => Face.allPresets().map(p => p.id), remove: n => Face.removeFace(Face.faceOf(resolve(n) || app.selected)) },
   expr: { apply: (n, e, a) => applyExpression(resolve(n), e, a), key: (n, e, f) => keyExpression(resolve(n), e, f) },
   model: { subdivide: (n, levels) => subdivideMesh(resolve(n) || app.selected, levels), normals: n => recalculateNormals(resolve(n) || app.selected), shading: (n, mode) => setShading(resolve(n) || app.selected, mode), mirror: (n, axis, offset) => mirrorMesh(resolve(n) || app.selected, axis, offset), applyTransforms: n => applyMeshTransforms(resolve(n) || app.selected), summary: n => meshSummary(resolve(n) || app.selected) },

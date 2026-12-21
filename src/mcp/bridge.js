@@ -23,6 +23,8 @@ import { createArmature, allBones, isBone } from '../rig/rig.js';
 import { autoRigCharacter } from '../scene/character.js';
 import { applyExpression, keyExpression, keyAllMorphs, library as expressionLibrary, morphMeshes, targetsOf, saveExpression, deleteExpression, resetMorphs } from '../expressions/expressions.js';
 import * as Face from '../face/face.js';
+import * as Wd from '../clothes/outfit.js';
+import { renderThumb } from '../clothes/thumb.js';
 import { addTitle, addCaption } from '../scene/titles.js';
 import { addOverlay, overlays } from '../sequencer/sequencer.js';
 import { addAudioFile, audioClips, removeAudio, splitAudio, duplicateAudio, clipEnd } from '../audio/audio.js';
@@ -64,6 +66,7 @@ const boneScope = id => {
 };
 const decodeBase64 = s => Uint8Array.from(atob(String(s).replace(/^data:[^,]+,/, '')), c => c.charCodeAt(0));
 
+const wdFor = id => { const node = id ? nodeOf(id, false) : app.selected; if (!node) throw new Error(id ? 'Object not found.' : 'Select a character or give an id.'); return node; };
 const faceFor = (id, create) => { const node = id ? nodeOf(id, false) : app.selected; if (!node) throw new Error(id ? 'Object not found.' : 'Select a character or give an id.'); let f = Face.faceOf(node); if (!f && create) f = Face.attachFace(node, { preset: typeof create === 'string' ? create : 'smile' }); if (!f) throw new Error('This object has no face yet. Call face.apply with a preset to add one.'); return f; };
 export async function dispatchMcpTool(name, a = {}) {
   const n = nodeOf(a.id || a.meshId || a.targetId || a.characterId);
@@ -230,6 +233,19 @@ export async function dispatchMcpTool(name, a = {}) {
     case 'rig.key_pose': keyPose(boneScope(a.id)); return { keyed: true, frame: app.frame, bones: boneScope(a.id)?.length ?? allBones().length };
     case 'rig.mirror_pose': mirrorPose(boneScope(a.id)); return { mirrored: true, bones: boneScope(a.id)?.length ?? allBones().length };
     case 'rig.set_xray': setXray(!!a.enabled); return { xray: app.xray };
+    case 'wardrobe.list_items': return { slots: Wd.SLOTS.map(x => ({ id: x.id, name: x.name, group: x.group })), items: Wd.listItems(a.slot, a.gender || 'all') };
+    case 'wardrobe.list_outfits': return Wd.listOutfits(a.gender || 'all');
+    case 'wardrobe.list_skins': return Wd.SKINS.map(([name, color]) => ({ name, color }));
+    case 'wardrobe.get': { const r = Wd.rootOf(wdFor(a.id)); if (!r) throw new Error('No default character found.'); Wd.ensureState(r); return Wd.describe(r); }
+    case 'wardrobe.equip': { const d = Wd.equip(wdFor(a.id), a.slot, a.item === undefined ? null : a.item, a.colors, { key: a.frame !== undefined, frame: a.frame ?? app.frame }); go(app.frame); return d; }
+    case 'wardrobe.unequip': { const d = Wd.unequip(wdFor(a.id), a.slot, { key: a.frame !== undefined, frame: a.frame ?? app.frame }); go(app.frame); return d; }
+    case 'wardrobe.set_color': { const d = Wd.setColor(wdFor(a.id), a.slot, a.index ?? 1, a.color, { key: a.frame !== undefined, frame: a.frame ?? app.frame }); go(app.frame); return d; }
+    case 'wardrobe.set_skin': { const d = Wd.setSkin(wdFor(a.id), a.color || '', { key: a.frame !== undefined, frame: a.frame ?? app.frame }); go(app.frame); return d; }
+    case 'wardrobe.apply_outfit': { const o = a.outfit || (a.slots ? { slots: a.slots, skin: a.skin, clear: a.clear } : null); if (!o) throw new Error('Give outfit (id from wardrobe.list_outfits) or slots.'); const d = Wd.applyOutfit(wdFor(a.id), o, { key: a.frame !== undefined, frame: a.frame ?? app.frame }); go(app.frame); return d; }
+    case 'wardrobe.animate': { const d = Wd.animateOutfit(wdFor(a.id), a.steps); go(app.frame); return d; }
+    case 'wardrobe.clear': { const d = Wd.clearAll(wdFor(a.id), { key: a.frame !== undefined, frame: a.frame ?? app.frame }); go(app.frame); return d; }
+    case 'wardrobe.refit': return Wd.refit(wdFor(a.id));
+    case 'wardrobe.preview': { const it = Wd.itemById(a.item); if (!it) throw new Error('Unknown item. Use wardrobe.list_items.'); const cols = Wd.defaultColors(it).map((c, i) => a.colors?.[i] || c); return { __imageDataUrl: renderThumb(it, cols, 256).toDataURL('image/png'), name: it.name }; }
     case 'face.list_presets': { const q = String(a.query || '').toLowerCase(); return Face.allPresets().filter(p => (!a.category || p.cat.toLowerCase() === String(a.category).toLowerCase()) && (!q || (p.id + ' ' + p.name + ' ' + p.cat).toLowerCase().includes(q))).map(p => ({ id: p.id, name: p.name, category: p.cat, eyes: p.eye, brows: p.brow, mouth: p.mouth, effects: Object.keys(p.fx || {}).filter(k => p.fx[k] > 0) })); }
     case 'face.list_options': return { categories: Face.PRESET_CATEGORIES, eyeStyles: Object.entries(Face.EYES).map(([id, d]) => ({ id, label: d.label })), browStyles: Object.entries(Face.BROWS).map(([id, d]) => ({ id, label: d.label })), mouthStyles: Object.entries(Face.MOUTHS).map(([id, d]) => ({ id, label: d.label })), effects: Face.EFFECT_ORDER.map(id => ({ control: 'fx.' + id, label: Face.EFFECTS[id].label, range: [0, 1.5] })),
       poseControls: Face.PARAMS.map(p => ({ control: p.key, group: p.group, label: p.label, range: [p.min, p.max], default: 0, description: p.desc })), strengthControls: Face.STRENGTH_PARAMS.map(p => ({ control: p.key, range: [0, 2], default: 1, description: p.desc })), otherControls: Face.EXTRA_PARAMS.map(p => ({ control: p.key, range: [p.min, p.max], description: p.desc })), colorControls: ['ink', 'iris', 'accent'], keyGroups: Object.keys(Face.KEY_GROUPS).concat('all'),

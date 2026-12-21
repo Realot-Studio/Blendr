@@ -191,3 +191,6 @@ This is a broad editor-control API, not a literally unlimited Blender replacemen
 
 ## Faces tab (painted avatar faces)
 `src/face/` paints 2D Roblox-style faces (57 presets, 24 eye / 9 brow / 17 mouth styles, 22 extras) onto a plane that is a **child of the head** (`<Character> Face` in the Outliner). Faces tab: pick/switch a face, restyle parts and colours, set how strongly eyes/brows/mouth/extras act, and press ◆ (or Auto-key) to key anything. Style switches are step keys, numbers blend. MCP: `face.*` tools (list_presets, apply, set, key, animate, preview, ...). Script: `Blendr.face`.
+
+## Wardrobe
+`Wardrobe` tab: 87 items for male/female avatars (separate upper wear, jackets, lower wear, socks, shoes, hair, headwear, headphones, hair accessories, glasses/mask, necklaces, back items, belts), per-item colours, skin tones, 12 one-click outfits, and timeline keys for costume changes. Clothes are painted shells + baked geometry fitted to the six body parts (`src/clothes/`). MCP: `wardrobe.*`.

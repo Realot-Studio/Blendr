@@ -4066,5 +4066,302 @@
       "required": [],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "wardrobe.list_items",
+    "description": "List wardrobe items (87): hair, headwear, headphones, hair accessories, eyewear/mask, upper wear, jackets, lower wear, socks, shoes, necklaces, back items, belts. Upper / outer / lower are separate slots.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "slot": {
+          "type": "string",
+          "description": "hair, hat, headphones, hairacc, face, upper, outer, lower, socks, shoes, neck, back, waist"
+        },
+        "gender": {
+          "type": "string",
+          "enum": [
+            "all",
+            "male",
+            "female"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "wardrobe.list_outfits",
+    "description": "List one-click outfits (e.g. dark_star_boy, coquette_pink, casual_blazer, denim_corset).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "gender": {
+          "type": "string",
+          "enum": [
+            "all",
+            "male",
+            "female"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "wardrobe.list_skins",
+    "description": "Preset skin tones (any hex also works with wardrobe.set_skin).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "wardrobe.get",
+    "description": "What the character is wearing now.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / body-part id or name; defaults to the selection."
+        }
+      }
+    }
+  },
+  {
+    "name": "wardrobe.equip",
+    "description": "Put an item on a slot (replaces whatever was there). Pass item null to take it off. With frame, keyed on the timeline.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / body-part id or name; defaults to the selection."
+        },
+        "slot": {
+          "type": "string",
+          "description": "hair, hat, headphones, hairacc, face, upper, outer, lower, socks, shoes, neck, back, waist"
+        },
+        "item": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Item id from wardrobe.list_items."
+        },
+        "colors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Hex colours matching the item's colour list (see list_items); '' keeps the default."
+        },
+        "frame": {
+          "type": "integer",
+          "description": "If given, the change is keyed at this frame (step key: previous look holds until then)."
+        }
+      },
+      "required": [
+        "slot"
+      ]
+    }
+  },
+  {
+    "name": "wardrobe.unequip",
+    "description": "Take off the item on a slot.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / body-part id or name; defaults to the selection."
+        },
+        "slot": {
+          "type": "string",
+          "description": "hair, hat, headphones, hairacc, face, upper, outer, lower, socks, shoes, neck, back, waist"
+        },
+        "frame": {
+          "type": "integer",
+          "description": "If given, the change is keyed at this frame (step key: previous look holds until then)."
+        }
+      },
+      "required": [
+        "slot"
+      ]
+    }
+  },
+  {
+    "name": "wardrobe.set_color",
+    "description": "Recolour one colour of the item worn in a slot (index 1-3 per the item's colour list).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / body-part id or name; defaults to the selection."
+        },
+        "slot": {
+          "type": "string",
+          "description": "hair, hat, headphones, hairacc, face, upper, outer, lower, socks, shoes, neck, back, waist"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "color": {
+          "type": "string"
+        },
+        "frame": {
+          "type": "integer",
+          "description": "If given, the change is keyed at this frame (step key: previous look holds until then)."
+        }
+      },
+      "required": [
+        "slot",
+        "color"
+      ]
+    }
+  },
+  {
+    "name": "wardrobe.set_skin",
+    "description": "Set the skin tone (hex). Empty string restores the default.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / body-part id or name; defaults to the selection."
+        },
+        "color": {
+          "type": "string"
+        },
+        "frame": {
+          "type": "integer",
+          "description": "If given, the change is keyed at this frame (step key: previous look holds until then)."
+        }
+      }
+    }
+  },
+  {
+    "name": "wardrobe.apply_outfit",
+    "description": "Apply a whole outfit by id, or a custom {slots:{slot:'item' | ['item',c1,c2,c3] | null}, skin}. Slots not mentioned are cleared unless clear:false.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / body-part id or name; defaults to the selection."
+        },
+        "outfit": {
+          "type": "string"
+        },
+        "slots": {
+          "type": "object"
+        },
+        "skin": {
+          "type": "string"
+        },
+        "clear": {
+          "type": "boolean"
+        },
+        "frame": {
+          "type": "integer",
+          "description": "If given, the change is keyed at this frame (step key: previous look holds until then)."
+        }
+      }
+    }
+  },
+  {
+    "name": "wardrobe.animate",
+    "description": "Change outfits over time: steps=[{frame, outfit?|slots?, skin?, clear?}]. Every change becomes step keys, e.g. a costume change at frame 48.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / body-part id or name; defaults to the selection."
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "frame": {
+                "type": "integer"
+              },
+              "outfit": {
+                "type": "string"
+              },
+              "slots": {
+                "type": "object"
+              },
+              "skin": {
+                "type": "string"
+              },
+              "clear": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "frame"
+            ]
+          }
+        }
+      },
+      "required": [
+        "steps"
+      ]
+    }
+  },
+  {
+    "name": "wardrobe.clear",
+    "description": "Take everything off.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / body-part id or name; defaults to the selection."
+        },
+        "frame": {
+          "type": "integer",
+          "description": "If given, the change is keyed at this frame (step key: previous look holds until then)."
+        }
+      }
+    }
+  },
+  {
+    "name": "wardrobe.refit",
+    "description": "Recompute how clothes fit the body parts (after changing the character's proportions).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Character / body-part id or name; defaults to the selection."
+        }
+      }
+    }
+  },
+  {
+    "name": "wardrobe.preview",
+    "description": "Thumbnail image of an item (optionally with colours).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "type": "string"
+        },
+        "colors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Hex colours matching the item's colour list (see list_items); '' keeps the default."
+        }
+      },
+      "required": [
+        "item"
+      ]
+    }
   }
 ]

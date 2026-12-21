@@ -2,7 +2,7 @@
 import { app, bus, status } from '../core/app.js';
 import { $, el } from '../core/dom.js';
 
-export const TABS = ['Layout', 'Modeling', 'UV & Texture', 'Animate', 'Rigging', 'Expressions', 'Faces', 'Camera & FX', 'Movie', 'Render', 'Assets', 'Library', 'Scenes', 'Script', 'MCP'];
+export const TABS = ['Layout', 'Modeling', 'UV & Texture', 'Animate', 'Rigging', 'Expressions', 'Faces', 'Wardrobe', 'Camera & FX', 'Movie', 'Render', 'Assets', 'Library', 'Scenes', 'Script', 'MCP'];
 const panels = []; let current = 'Layout';
 export const registerPanel = p => panels.push({ open: true, ...p });
 export const currentTab = () => current;
@@ -65,7 +65,7 @@ export function buildShell() {
   const refreshAll = () => { panels.forEach(p => { if (p.root.style.display !== 'none') { try { p.refresh?.(p); } catch (e) { console.error('refresh', p.id, e); } } }); };
   let queued = false;
   const queue = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; refreshAll(); }); };
-  ['selection', 'transform', 'hierarchy', 'keys', 'world', 'film', 'assets', 'clips', 'ik', 'range', 'material-changed', 'active-camera', 'scenes'].forEach(e => bus.on(e, queue));
+  ['selection', 'transform', 'hierarchy', 'keys', 'world', 'film', 'assets', 'clips', 'ik', 'range', 'material-changed', 'active-camera', 'scenes', 'wardrobe'].forEach(e => bus.on(e, queue));
   bus.on('frame', () => { if (!app.playing) queue(); });
   bus.on('tab', queue);
 
