@@ -1,0 +1,26 @@
+---
+name: blendr-town-studio
+description: Build, watch, render and present Roblox-style "In This Town" story videos (and use the editor's own characters) through the user's Blendr Studio MCP connection with the town_* tools. Use for any request to make a story/town video, Short or TikTok with avatars, voice and cinematic camera.
+---
+
+# Blendr Studio + Town Studio
+
+The user's editor (Blendr Studio, connected over MCP) has the Roblox-style town engine built in. Everything the engine needs lives in the editor: never ask the user to upload three.js, kits or fonts, and never render in the cloud sandbox (15 min per 12 s; the editor renders on the user's GPU in seconds to a minute).
+
+## Start every video like this
+1. Call `town_help` (full guide: workflow, engine API, cinematic rules) and `town_catalog` (faces, poses, moods, camera moves). If a town tool says the tab or server is not connected: ask the user to run START.bat / start.sh, open the editor from http://localhost:8765, then MCP tab -> Connect.
+2. Model your episode on `library_test` (`town_episode_read`): set + cast + five flying camera takes + mood changes.
+3. Loop: `town_episode_set` -> `town_contact_sheet` (YOU pick the fps; 2 for overview, 6-8 for fast motion) -> fix with `town_episode_edit` -> look again. Only then spend time on audio and the final render.
+4. Voice: the user makes it in ElevenLabs and puts the file at `town/episodes/<slug>/voice/voice.mp3`. Then `town_align_words` (exact script) so cuts and captions follow the real voice.
+5. `town_render_video` (1080x1920@30) -> poll `town_render_status wait_s=60` -> `town_watch_video` to QC the real mp4 -> `town_return_video` and give the user the link in your reply. Offer one next improvement, not a recap.
+
+## Non-negotiables (what the user asked for)
+- **Cinematic, soft light that follows the story** (`time:` mood per take: day, golden/cozy, sad, tense, dramatic, dawn/dusk, night, storm). Never blown-out white.
+- **Rich surfaces**: `enrichMaterials()` always; `richMat(...)` textures, trim, props and warm lights in every set. No plain white boxes.
+- **Free, moving camera**: about 5 long flying takes per 12 s (`path` waypoints or arc/sweep/rise/dive/spiral/through), handheld sway on; not cut-zoom-cut.
+- **Acting**: change face + pose on every beat. Use both character systems when it helps: town R6 avatars with expressions (default) and the editor's own characters/props (plain editor tools; render separately with `render_start`, join afterwards).
+- Prefix your own global names (`lb_`...); keep words.json phrases consistent with `W('...')` lookups.
+
+## Honest limits to tell the user when relevant
+- The chat cannot play video inline over MCP: `town_return_video` returns a poster sheet + a link to the mp4 on their computer (or attaches it with embed:true if <= 6 MB).
+- Rendering needs the editor tab open in Chrome/Edge (WebCodecs); AAC audio needs a browser with an AAC encoder, otherwise Opus is used.
