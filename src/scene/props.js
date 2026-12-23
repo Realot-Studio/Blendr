@@ -35,8 +35,19 @@ export const PROPS = {
 };
 export const propTypes = Object.keys(PROPS);
 
+/** color = main body, roofColor / trimColor / accentColor = other parts; works on every prop (house, building, car, tree, lamp …). */
+function applyPropColors(meshes, type, o) {
+  const tint = (m, hex) => { if (!m || !hex || !m.material) return; const mat = m.material.clone ? m.material.clone(m.material.name + '-c') : m.material; if ('albedoColor' in mat) mat.albedoColor = Color3.FromHexString(hex); else if ('diffuseColor' in mat) mat.diffuseColor = Color3.FromHexString(hex); m.material = mat; };
+  if (o.color) tint(meshes[0], o.color);
+  if (o.roofColor && meshes[1]) tint(meshes[1], o.roofColor);
+  if (o.trimColor && meshes[2]) tint(meshes[2], o.trimColor);
+  if (o.accentColor) meshes.slice(3).forEach(m => tint(m, o.accentColor));
+  if (o.style === 'flat' || o.style === 'faceted') meshes.forEach(m => m.convertToFlatShadedMesh?.());
+  if (o.style === 'glossy') meshes.forEach(m => { if (m.material && 'roughness' in m.material) m.material.roughness = 0.15; });
+  if (o.style === 'matte') meshes.forEach(m => { if (m.material && 'roughness' in m.material) m.material.roughness = 0.95; });
+}
 function assemble(type, o = {}) {
-  const meshes = PROPS[type](o);
+  const meshes = PROPS[type](o); applyPropColors(meshes, type, o);
   const g = new TransformNode(uniqueName(o.name || type), S());
   tag(g, 'group', { prop: type, order: app.counter });
   meshes.forEach((m, i) => { m.parent = g; m.name = `${type} part ${i + 1}`; tag(m, 'mesh', {}); registerMeshForShadows(m, { cast: type !== 'cloud' && type !== 'road' }); });

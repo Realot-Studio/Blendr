@@ -11,6 +11,34 @@ import { registerImportedSkeleton } from '../rig/import-rig.js';
 
 export const importedClips = []; // {id, name, group, root, fps}
 
+/**
+ * Keep the imported model's world-space dimensions but normalize its editor root
+ * to unit scale. glTF geometry is authored in metres; some exporters place a
+ * unit-conversion factor on the synthetic root (for example 0.00175), which is
+ * valid but confusing when users later resize/animate the model. Baking a
+ * uniform root factor into its immediate children preserves the exact geometry
+ * and hierarchy while making the top-level object scale read 1,1,1.
+ *
+ * Non-uniform root scales are left untouched because baking them through a
+ * rotated hierarchy can introduce shear and change the model's appearance.
+ */
+export function normalizeImportedRootScale(root) {
+  if (!root?.scaling || typeof root.getChildren !== 'function') return { normalized: false, reason: 'not-a-transform-node' };
+  const scale = root.scaling.clone();
+  const values = [scale.x, scale.y, scale.z];
+  if (!values.every(v => Number.isFinite(v) && Math.abs(v) > 1e-10)) return { normalized: false, reason: 'invalid-root-scale' };
+  const uniform = Math.max(...values.map(Math.abs)) - Math.min(...values.map(Math.abs)) < 1e-6;
+  if (!uniform) return { normalized: false, reason: 'non-uniform-root-scale', originalScale: values };
+  if (values.every(v => Math.abs(v - 1) < 1e-8)) return { normalized: false, reason: 'already-unit-scale' };
+  for (const child of root.getChildren()) {
+    if (child.position) child.position.multiplyInPlace(scale);
+    if (child.scaling) child.scaling.multiplyInPlace(scale);
+  }
+  root.scaling.set(1, 1, 1);
+  root.computeWorldMatrix(true);
+  return { normalized: true, originalScale: values };
+}
+
 async function load(source, ext) {
   return await ImportMeshAsync(source, app.scene, { pluginExtension: ext });
 }
@@ -23,7 +51,8 @@ export async function adoptResult(result, label, { credit, assetId, position, qu
   let root = all.find(n => n.name === '__root__');
   if (!root) { root = new TransformNode(label, scene); all.filter(n => !n.parent).forEach(n => { n.parent = root; }); }
   root.name = uniqueName(label || 'Imported Model');
-  tag(root, 'group', { imported: true, assetId, credit, order: app.counter });
+  const rootScaleNormalization = normalizeImportedRootScale(root);
+  tag(root, 'group', { imported: true, assetId, credit, order: app.counter, units: 'metres', rootScaleNormalization });
   const nodes = root.getDescendants(false);
   for (const n of nodes) {
     if (isEditor(n)) continue;

@@ -99,6 +99,29 @@ registerPanel({ id: 'face-key', title: 'Key on timeline', tab: ['Faces'],
       hint('Keys are normal timeline keys on the “… Face” row. Numbers blend smoothly; face / part style / colour switches are step keys that hold until the next key.'));
   } });
 
+
+// Dedicated expression lane: place expression keys at two timeline positions and preview them while scrubbing.
+registerPanel({ id: 'face-expression-lane', title: 'Expression timeline lane', tab: ['Faces'], open: true,
+  build(b, p) {
+    p.expression = select(allPresets().map(x => [x.id, x.name]), 'neutral', v => { p.expressionId = v; });
+    p.start = el('input', { type: 'number', min: 0, step: 1, value: String(app.frame), class: 'tiny' });
+    p.end = el('input', { type: 'number', min: 0, step: 1, value: String(app.frame + Math.max(1, app.fps)), class: 'tiny' });
+    p.expressionId = 'neutral';
+    const add = (atEnd = false) => wrap(() => {
+      const f = need(), frame = Math.max(0, Math.round(Number(atEnd ? p.end.value : p.start.value)));
+      if (!Number.isFinite(frame)) throw new Error('Enter a valid frame number.');
+      applyPreset(f, p.expressionId, { key: true, frame });
+      bus.emit('keys'); status(`Keyed ${getPreset(p.expressionId)?.name || p.expressionId} at frame ${frame}`);
+    });
+    b.append(hint('Create expression keys on the selected character’s face. Set a start and end frame, choose an expression, then add keys. Scrub the timeline to preview the blend between keys.'),
+      row('Expression', p.expression),
+      row('Start frame', p.start, button('Key expression', add(false))),
+      row('End frame', p.end, button('Key expression', add(true))),
+      row('', button('Key neutral at end', wrap(() => { const f = need(), frame = Math.max(0, Math.round(Number(p.end.value))); applyPreset(f, 'neutral', { key: true, frame }); bus.emit('keys'); }))),
+      hint('The lane uses the existing face animation tracks, so it saves with the project and exports with the timeline. Expression changes are discrete style keys; numeric face controls continue to blend smoothly.'));
+  }
+});
+
 function refresh() { upd.forEach(f => { try { f(); } catch (e) { console.error(e); } }); bus.emit('keys'); }
 bus.on('faces', () => { gridKey = ''; });
 bus.on('transform', () => upd.forEach(f => f()));

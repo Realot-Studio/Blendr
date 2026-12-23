@@ -89,6 +89,7 @@ export function setGizmosVisible(on) {
   [layer, keepDepthLayer].forEach(l => { if (l) l.shouldRender = on; });
   if (!on) gm?.attachToNode(null);
 }
+export const getGizmosVisible = () => !!layer?.shouldRender && !!keepDepthLayer?.shouldRender;
 
 /* ---- Babylon camera / light helper gizmos ---- */
 export function addCameraGizmo(camera, onClick) {

@@ -164,6 +164,7 @@ export async function saveCurrentScene() {
 }
 
 export async function autosave() {
+  if (app.exporting) return;   // never persist the temporary export-mode resolution
   try {
     await saveCurrentScene();
     const legacy = await getKv('autosave');

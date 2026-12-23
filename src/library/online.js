@@ -1,9 +1,10 @@
+import { world } from '../engine/environment.js';
 // Online libraries: Sketchfab (API token) and Poly Haven (no key). Models are fetched in the browser and imported straight into the scene;
 // HDRIs replace the world environment. Nothing here runs unless the user opens the Library tab and asks for it.
 import JSZip from 'jszip';
 import { Vector3 } from 'babylon';
 import { app, bus, status, fail } from '../core/app.js';
-import { importZip, importModelFile, importModelUrl } from '../scene/importers.js';
+import { importZip, importModelFile, importModelUrl, normalizeImportedRootScale } from '../scene/importers.js';
 import { loadHDR } from '../engine/environment.js';
 import { meshesOf } from '../scene/registry.js';
 import { select } from '../scene/selection.js';
@@ -199,9 +200,11 @@ async function phModel(m, res = '1k') {
   await Promise.all(inc.map(async ([path, v]) => { zip.file(path, await get(v.url)); status(`Poly Haven ${m.name}: ${++n}/${inc.length} files`); }));
   return importZip(new File([await zip.generateAsync({ type: 'blob' })], m.id + '.zip'));
 }
-export async function phHDRI(m, res = '2k') {
+export async function phHDRI(m, res = '1k') {
   const f = await phFiles(m.id), h = f.hdri?.[res] || f.hdri?.[Object.keys(f.hdri || {})[0]]; const u = h?.hdr?.url; if (!u) fail('No .hdr file available for this HDRI');
-  status(`Downloading ${m.name} (${res})…`); const r = await fetch(u); if (!r.ok) fail('HDRI download failed'); loadHDR(new File([await r.blob()], m.id + '_' + res + '.hdr'));
+  status(`Downloading ${m.name} (${res})…`); const r = await fetch(u); if (!r.ok) fail('HDRI download failed'); const loaded = await loadHDR(new File([await r.blob()], m.id + '_' + res + '.hdr'));
+  if (!loaded || !world.hdr) fail(`HDRI ${m.name} downloaded but failed to activate as the environment.`);
+  world.hdrSource = { id: m.id, name: m.name, key: world.hdrKey };
 }
 
 function findFileEntry(node) {
@@ -261,13 +264,18 @@ export async function phTexture(m, res = '2k', mesh = null) {
 
 /* ---------------- placing in the scene ---------------- */
 function fitAndPlace(root, at) {
-  root.computeWorldMatrix(true); let min = new Vector3(1e9, 1e9, 1e9), max = new Vector3(-1e9, -1e9, -1e9);
-  meshesOf(root).filter(m => m.getTotalVertices()).forEach(m => { m.computeWorldMatrix(true); const b = m.getBoundingInfo().boundingBox; min = Vector3.Minimize(min, b.minimumWorld); max = Vector3.Maximize(max, b.maximumWorld); });
-  const size = Math.max(max.x - min.x, max.y - min.y, max.z - min.z); if (!isFinite(size) || size <= 0) return;
-  if (size > 30 || size < 0.2) { root.scaling.scaleInPlace(2 / size); root.computeWorldMatrix(true); status('Model rescaled to ~2 units (it was ' + size.toFixed(2) + ')'); min = min.scale(2 / size); }
-  root.computeWorldMatrix(true); let lo = new Vector3(1e9, 1e9, 1e9), hi = new Vector3(-1e9, -1e9, -1e9);
-  meshesOf(root).filter(m => m.getTotalVertices()).forEach(m => { m.computeWorldMatrix(true); const b = m.getBoundingInfo().boundingBox; lo = Vector3.Minimize(lo, b.minimumWorld); hi = Vector3.Maximize(hi, b.maximumWorld); });
-  const p = Array.isArray(at) ? new Vector3(...at) : (at || new Vector3(0, 0, 0)); root.position.addInPlace(new Vector3(p.x - (lo.x + hi.x) / 2, p.y - lo.y, p.z - (lo.z + hi.z) / 2));
+  root.computeWorldMatrix(true);
+  const meshes = meshesOf(root).filter(m => m.getTotalVertices());
+  if (!meshes.length) { normalizeImportedRootScale(root); return; }
+  let lo = new Vector3(1e9, 1e9, 1e9), hi = new Vector3(-1e9, -1e9, -1e9);
+  meshes.forEach(m => { m.computeWorldMatrix(true); const b = m.getBoundingInfo().boundingBox; lo = Vector3.Minimize(lo, b.minimumWorld); hi = Vector3.Maximize(hi, b.maximumWorld); });
+  if (![lo.x, lo.y, lo.z, hi.x, hi.y, hi.z].every(Number.isFinite)) { normalizeImportedRootScale(root); return; }
+  // glTF uses metres. Preserve the asset's physical dimensions instead of
+  // forcing every tiny prop or large building to an arbitrary two-metre size.
+  const p = Array.isArray(at) ? new Vector3(...at) : (at || new Vector3(0, 0, 0));
+  root.position.addInPlace(new Vector3(p.x - (lo.x + hi.x) / 2, p.y - lo.y, p.z - (lo.z + hi.z) / 2));
+  // Fold an unusual synthetic-root unit factor into its first child level.
+  normalizeImportedRootScale(root);
 }
 export async function addToScene(item, { at, res } = {}) {
   if (item.kind !== 'hdris' && item.downloadable === false) fail('This item is not marked as downloadable.');
@@ -290,4 +298,18 @@ export function initViewportDrop(host) {
       await addToScene(item, { at: pick?.hit ? pick.pickedPoint : null });
     } catch (err) { status(err.message, true); console.error(err); }
   });
+}
+
+/** Export only: swap a Poly Haven sky to a higher resolution. Returns an undo function. */
+export async function exportHDR(res) {
+  const src = world.hdrSource;
+  if (!world.hdr || !src || src.key !== world.hdrKey) return async () => {};
+  const key = world.hdrKey, original = await getSetting(key);
+  if (!original) throw new Error('The original HDRI is missing from local storage; export cannot safely swap resolutions.');
+  const url = (await phFiles(src.id)).hdri?.[res]?.hdr?.url;
+  const r = url && await fetch(url);
+  if (!r?.ok) throw new Error(`Could not download the ${res} HDRI for export`);
+  const loaded = await loadHDR(new File([await r.blob()], src.id + '_' + res + '.hdr'), { persist: false });
+  if (!loaded || !world.hdr) { await loadHDR(original, { persist: false }); world.hdrKey = key; throw new Error(`Could not activate the ${res} HDRI for export`); }
+  return async () => { const restored = await loadHDR(original, { persist: false }); if (!restored) throw new Error('The original HDRI could not be restored after export.'); world.hdrKey = key; world.hdr = true; };
 }

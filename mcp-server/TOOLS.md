@@ -1,6 +1,6 @@
-# Blendr Studio MCP — Complete 168-tool catalogue
+# Blendr Studio MCP — Complete 231-tool catalogue
 
-**Published tools: 168**
+**Published tools: 231**
 
 This catalogue is generated directly from `mcp-server/tool-definitions.json`. The schemas are authoritative; this document is a readable index.
 
@@ -418,14 +418,32 @@ Render a contact sheet of frames for visual review of the whole movie.
 - `width` (integer) — Thumbnail width in pixels.
 
 ### `render.export_png_sequence`
-Render the complete output range to a ZIP of numbered PNG frames and return a hosted download link.
+Render the complete output range to a ZIP of numbered frame images. The MCP server returns it as a generic file attachment.
 
 - No arguments.
 
 ### `render.export_video`
-Render the complete output range to a WebM movie with timeline audio and return a hosted download link.
+Alias for `render.request_video`. Queue a local frame-exact video export; poll `render.export_status` for progress. The finished video is downloaded in the editor.
 
-- `realtime` (boolean) — True for realtime timing; false for deterministic frame-by-frame rendering.
+- `preset` (draft, standard, cinema, shorts, max) — Resolution / quality preset; FPS always comes from the timeline.
+- `startFrame`, `endFrame` (integers) — Optional inclusive export range.
+- `camera` (string) — Optional camera ID or exact name.
+- `includeAudio` (boolean) — Include timeline audio (default true).
+- `format` (mp4 or webm) — MP4 is preferred; WebM is an alternative where supported.
+
+
+### `render.list_recoverable_exports`
+List interrupted, failed or cancelled local video exports that have durable frame checkpoints. Each result includes the job ID, preset, saved-frame count and timeline range.
+
+### `render.resume_export`
+Resume a saved export from the last consecutively checkpointed frame. The current scene must match the original export scene. Missing frames are rendered again; video encoding is rebuilt from all saved frame images.
+
+- `jobId` (string, required) — Saved export job ID.
+
+### `render.discard_export_checkpoint`
+Delete the saved frame images and metadata for an interrupted, failed or cancelled export.
+
+- `jobId` (string, required) — Saved export job ID to discard.
 
 ### `project.get_data`
 Return serialized scene, assets index, animation tracks, shots, film settings and project metadata as JSON.
@@ -433,7 +451,7 @@ Return serialized scene, assets index, animation tracks, shots, film settings an
 - No arguments.
 
 ### `project.export`
-Package the project and embedded assets as a .blendr archive and return a hosted download link.
+Package the project and embedded assets as a .blendr archive and return a generic file attachment.
 
 - No arguments.
 

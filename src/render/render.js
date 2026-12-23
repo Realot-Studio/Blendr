@@ -1,15 +1,16 @@
-// Export: still PNG, PNG sequence (zip), frame-by-frame and realtime WebM via MediaRecorder.
+// Final-render capture: still PNG, PNG sequence (zip), frame-exact frame sampling.
 import JSZip from 'jszip';
 import { app, bus, status } from '../core/app.js';
 import { download, nextFrame } from '../core/dom.js';
 import { go, pause } from '../anim/tracks.js';
 import { useActiveCameraForRender } from '../anim/cuts.js';
-import { attachFilmCamera } from '../engine/film.js';
+import { applyFilm, attachFilmCamera } from '../engine/film.js';
 import { layoutViewport } from '../engine/engine.js';
-import { setGizmosVisible } from '../engine/gizmos.js';
-import { setHelpersVisible } from '../engine/environment.js';
-import { setHighlightEnabled } from '../scene/selection.js';
-import { audioClips, audioStream, startAudio, stopAudio } from '../audio/audio.js';
+import { setGizmosVisible, getGizmosVisible } from '../engine/gizmos.js';
+import { setHelpersVisible, grid as editorGrid } from '../engine/environment.js';
+import { setHighlightEnabled, isHighlightEnabled } from '../scene/selection.js';
+import { stopAudio } from '../audio/audio.js';
+import { vfxReady } from '../engine/vfx.js';
 import { setFinalRenderMode } from '../engine/performance.js';
 
 /* ---- progress dialog + encoded-output preview (separate Download / Close) ---- */
@@ -36,24 +37,58 @@ export function showPreview(blob, name, info) {
   const bar = document.createElement('div'); bar.style.cssText = 'display:flex;gap:8px;align-items:center'; bar.append(dl, close, info_); box.append(v, bar); wrap.append(box); document.body.append(wrap);
 }
 
-async function withRenderView(fn) {
-  pause(); const was = { cv: app.camView, f: app.frame };
+/** Hide every editor-only helper mesh (empties, handles, motion path, pivot cursor…) for a clean render; returns a restore fn. */
+function hideHelperMeshes() {
+  const hidden = [];
+  for (const m of app.scene.meshes) {
+    const md = m.metadata || {};
+    const helper = md.ui || md.pickHandle || m.renderingGroupId === 1 || /^(Motion path|Pivot|3D cursor)/i.test(m.name) || (md.kind === 'empty' && !md.keepInRender);
+    if (helper && m.isVisible !== false) { m.isVisible = false; hidden.push(m); }
+  }
+  return () => hidden.forEach(m => { if (!m.isDisposed()) m.isVisible = true; });
+}
+export async function withRenderView(fn, { includeHelpers = false, res = null } = {}) {
   if (!app.activeCam?.metadata?.camera) throw new Error('Add a camera to render');
-  app.exporting = true; app.camView = true; attachFilmCamera(app.activeCam.metadata.camera); useActiveCameraForRender();
-  setGizmosVisible(false); setHelpersVisible(false); setHighlightEnabled(false);
-  await setFinalRenderMode(true);
-  const { engine, canvas } = app; engine.setHardwareScalingLevel(1);
-  engine.setSize(app.res[0], app.res[1]);
-  try { return await fn(); } finally {
-    await setFinalRenderMode(false);
-    app.exporting = false; app.camView = was.cv; useActiveCameraForRender(); setGizmosVisible(!was.cv); setHelpersVisible(!was.cv); setHighlightEnabled(true);
-    layoutViewport(); go(was.f); stopAudio();
+  pause();
+  const { engine } = app;
+  const was = { cv: app.camView, f: app.frame, res: [...app.res], hardwareScale: engine.getHardwareScalingLevel(), gizmos: getGizmosVisible(), grid: !!editorGrid?.isEnabled(), highlight: isHighlightEnabled() };
+  let restoreHelpers = () => {}, switched = false;
+  app.exporting = true; app.camView = true;
+  try {
+    attachFilmCamera(app.activeCam.metadata.camera); useActiveCameraForRender();
+    setGizmosVisible(includeHelpers); setHelpersVisible(includeHelpers); setHighlightEnabled(false);
+    if (!includeHelpers) restoreHelpers = hideHelperMeshes();
+    if (res) app.res = [...res];
+    switched = true; await setFinalRenderMode(true); applyFilm();
+    engine.setHardwareScalingLevel(1); engine.setSize(app.res[0], app.res[1]);
+    await app.scene.whenReadyAsync?.();
+    return await fn();
+  } finally {
+    try { restoreHelpers(); } catch (e) { console.warn('helper restore', e); }
+    app.res = was.res;
+    if (switched) { try { await setFinalRenderMode(false); } catch (e) { console.warn('performance restore', e); } }
+    app.exporting = false; app.camView = was.cv;
+    try { applyFilm(); useActiveCameraForRender(); setGizmosVisible(was.gizmos); setHelpersVisible(was.grid); setHighlightEnabled(was.highlight); } catch (e) { console.warn('viewport restore', e); }
+    try { engine.setHardwareScalingLevel(was.hardwareScale); layoutViewport(); } catch (e) { console.warn('viewport layout restore', e); }
+    try { go(was.f); } catch (e) { console.warn('frame restore', e); }
+    stopAudio(); bus.emit('performance'); bus.emit('viewport-resized');
   }
 }
-const draw = async f => { go(f); app.scene.render(); await nextFrame(); app.scene.render(); };
-const waitUntil = deadline => {
-  const delay = deadline - performance.now();
-  return delay > 0 ? new Promise(resolve => setTimeout(resolve, delay)) : Promise.resolve();
+export const draw = async (f, { deltaMs = null } = {}) => {
+  go(f);
+  await app.scene.whenReadyAsync?.();
+  await vfxReady();
+  // One scene render per sample. During final export we supply a fixed time step so
+  // particle emitters and other time-based scene systems do not depend on machine speed.
+  await nextFrame();
+  const engine = app.engine, oldDelta = engine?._deltaTime;
+  try {
+    if (Number.isFinite(deltaMs) && deltaMs > 0 && engine) engine._deltaTime = deltaMs;
+    app.scene.render();
+  } finally {
+    if (engine && oldDelta !== undefined) engine._deltaTime = oldDelta;
+  }
+  await nextFrame();
 };
 const blobOf = () => new Promise(r => app.canvas.toBlob(r, 'image/png'));
 
@@ -72,11 +107,11 @@ export async function renderPNGSequence() {
   download(blob, `${app.projectName}-frames.zip`); status('PNG sequence saved'); return blob;
 }
 
-export async function captureFrameDataURL(frame = Math.round(app.frame)) {
-  return withRenderView(async () => { await draw(Math.max(app.start, Math.min(app.end, Math.round(frame)))); return app.canvas.toDataURL('image/png'); });
+export async function captureFrameDataURL(frame = Math.round(app.frame), { includeHelpers = false } = {}) {
+  return withRenderView(async () => { await draw(Math.max(app.start, Math.min(app.end, Math.round(frame)))); return app.canvas.toDataURL('image/png'); }, { includeHelpers });
 }
 
-export async function captureStoryboardDataURL({ frames = null, columns = 4, width = 320, label = true } = {}) {
+export async function captureStoryboardDataURL({ frames = null, columns = 4, width = 320, label = true, includeHelpers = false } = {}) {
   return withRenderView(async () => {
     const chosen = Array.isArray(frames) && frames.length ? frames : Array.from({ length: Math.min(16, Math.max(1, app.end - app.start + 1)) }, (_, i, a) => Math.round(app.start + i * (app.end - app.start) / Math.max(1, a.length - 1)));
     const cols = Math.max(1, Math.min(6, Math.round(columns) || 4)), cellW = Math.max(120, Math.min(640, Math.round(width) || 320));
@@ -91,56 +126,6 @@ export async function captureStoryboardDataURL({ frames = null, columns = 4, wid
       if (label) { ctx.fillStyle = '#e4e8ee'; ctx.font = '12px system-ui'; ctx.fillText(`Frame ${f} · ${(f / app.fps).toFixed(2)}s`, x + 3, y + cellH + 15); }
     }
     return sheet.toDataURL('image/png');
-  });
+  }, { includeHelpers });
 }
 
-export async function renderVideoBlob({ realtime = false } = {}) {
-  return withRenderView(async () => {
-    if (!globalThis.MediaRecorder || !app.canvas.captureStream) throw new Error('This browser does not support WebM MediaRecorder export. Use PNG sequence instead.');
-    const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m));
-    if (!mime) throw new Error('No supported WebM codec was found by this browser.');
-    const vs = app.canvas.captureStream(0), tracks = [...vs.getVideoTracks()];
-    const hasAudio = audioClips.some(a => !a.mute);
-    const stream = new MediaStream(hasAudio ? [...tracks, ...audioStream().getAudioTracks()] : tracks);
-    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: app.quality * 1e6 }), chunks = [];
-    rec.ondataavailable = e => e.data.size && chunks.push(e.data); const done = new Promise(r => (rec.onstop = r));
-    rec.start(250); const frameMs = 1000 / app.fps, n = app.end - app.start + 1;
-    const pr = showProgress(realtime ? 'Rendering (realtime)' : 'Rendering video'); let aborted = null;
-    go(app.start); if (hasAudio) startAudio(app.start, true);
-    try {
-      if (realtime) {
-        const t0 = performance.now();
-        let target = t0;
-        for (let f = app.start; f <= app.end;) {
-          checkCancel();
-          f = app.start + Math.floor((performance.now() - t0) / frameMs);
-          go(Math.min(f, app.end));
-          app.scene.render();
-          tracks[0].requestFrame?.();
-          target += frameMs;
-          await waitUntil(target);
-        }
-      } else {
-        let target = performance.now() + frameMs;
-        for (let f = app.start, i = 0; f <= app.end; f++, i++) {
-          checkCancel();
-          await draw(f);
-          tracks[0].requestFrame?.();
-          await waitUntil(target);
-          target = Math.max(target + frameMs, performance.now() + frameMs);
-          pr.set((i + 1) / n, `Frame ${i + 1} / ${n} · ${((i + 1) / app.fps).toFixed(1)} s`);
-        }
-      }
-    } catch (e) { aborted = e; } finally { pr.close(); }
-    await new Promise(r => setTimeout(r, 200)); if (rec.state !== 'inactive') rec.stop(); await done; stopAudio();
-    if (aborted) throw aborted;
-    const blob = new Blob(chunks, { type: mime.split(';')[0] });
-    if (blob.size < 1000) throw new Error('The browser produced an empty video.');
-    return blob;
-  });
-}
-export async function renderVideo({ realtime = false } = {}) {
-  const blob = await renderVideoBlob({ realtime });
-  showPreview(blob, `${app.projectName}.webm`, `${blob.type} · ${app.res[0]}×${app.res[1]} · ${app.fps} fps · ${app.end - app.start + 1} frames · ${(blob.size / 1048576).toFixed(1)} MB`);
-  status('Render complete — preview opened'); return blob;
-}

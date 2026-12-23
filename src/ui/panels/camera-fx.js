@@ -11,7 +11,26 @@ import { select as selectNode } from '../../scene/selection.js';
 import { GRADES, applyGrade, setPost, setDOF, setSSAO, resetFilm, applyFilm } from '../../engine/film.js';
 import { world, setSky, setFog, applyWorld, loadHDR, clearHDR, toggleGrid } from '../../engine/environment.js';
 import { LIGHTING_PRESETS, applyLighting, threePoint } from '../../scene/lights.js';
+import { setVfxOptions, setEditorVfx, lookTowardSun } from '../../engine/vfx.js';
 import { setCameraView } from '../../engine/camview.js';
+
+registerPanel({ id: 'vfx', title: 'VFX & light bounce', tab: ['Camera & FX', 'Movie'],
+  build(b, p) {
+    p.editor = checkbox(app.editFx, v => setEditorVfx(v));
+    p.rays = checkbox(app.fx.godrays, v => { setVfxOptions({ godrays: v }); if (v) status('God rays show when the camera faces the sun (try "Look toward sun")'); });
+    p.gi = checkbox(app.fx.gi, v => setVfxOptions({ gi: v }));
+    const slider = (key, min, max) => { const i = rangeInput(app.fx[key], v => setVfxOptions({ [key]: v }), { min, max }); (p.sliders ||= []).push([key, i]); return i; };
+    p.sliders = [];
+    b.append(row('Show VFX in editor', p.editor, el('span', { text: 'off = faster; renders still include them' })),
+      row('God rays', p.rays, button('Look toward sun', () => { if (!lookTowardSun()) status('Add a Sun light first', true); })),
+      row('Ray strength', slider('godrayStrength', 0, 2)),
+      row('Light bounce (GI)', p.gi),
+      row('Bounce amount', slider('giAmount', 0, 3)),
+      row('Bounce distance (m)', slider('giRadius', 0.5, 12)),
+      hint('Light bounce is screen-space: coloured light spills between surfaces the camera can see, plus warm fill from the ground.'));
+  },
+  refresh(p) { p.editor.checked = !!app.editFx; p.rays.checked = !!app.fx.godrays; p.gi.checked = !!app.fx.gi;
+    p.sliders.forEach(([key, i]) => { const input = i.matches?.('input') ? i : i.querySelector('input'); if (input && document.activeElement !== input) input.value = app.fx[key]; }); } });
 
 registerPanel({ id: 'cameras', title: 'Cameras & cuts', tab: ['Camera & FX'],
   build(b, p) { p.sig = ''; },

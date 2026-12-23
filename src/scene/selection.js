@@ -12,6 +12,7 @@ export function initSelection() {
   bus.on('hierarchy', () => { if (app.selected?.isDisposed?.()) select(null); });
 }
 export function setHighlightEnabled(on) { if (hl) hl.isEnabled = on; }
+export const isHighlightEnabled = () => !!hl?.isEnabled;
 
 export function select(node, { quiet = false } = {}) {
   if (node && (node.isDisposed?.() || !isEditor(node))) node = null;

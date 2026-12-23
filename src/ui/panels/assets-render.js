@@ -5,7 +5,8 @@ import { registerPanel } from '../shell.js';
 import { assets, removeAsset, importImageFile } from '../../scene/assets.js';
 import { importModelFile } from '../../scene/importers.js';
 import { audioClips, addAudioFile, removeAudio, audioCtx } from '../../audio/audio.js';
-import { renderStill, renderPNGSequence, renderVideo } from '../../render/render.js';
+import { renderStill, renderPNGSequence } from '../../render/render.js';
+import { PRESETS, requestVideo, summarize, exportStatus, cancelExport } from '../../render/export.js';
 import { setRange } from '../../anim/tracks.js';
 import { layoutViewport } from '../../engine/engine.js';
 import { listScenes, createScene, duplicateScene, deleteScene, openScene, saveCurrentScene } from '../../project/scenes.js';
@@ -35,8 +36,30 @@ registerPanel({ id: 'render', title: 'Render', tab: ['Render'],
   build(b) {
     b.append(row('Resolution', select([['1280x720', '1280×720'], ['1920x1080', '1920×1080'], ['1080x1920', '1080×1920 (Short)'], ['1080x1080', '1080×1080'], ['2560x1440', '2560×1440']], app.res.join('x'), v => { app.res = v.split('x').map(Number); layoutViewport(); bus.emit('range'); })));
     b.append(row('Range', numberInput(app.start, v => setRange(v, app.end), { step: 1 }), numberInput(app.end, v => setRange(app.start, v), { step: 1 })), row('Bitrate (Mbps)', numberInput(app.quality, v => (app.quality = v), { step: 1, min: 1 })));
-    b.append(row('', button('Still PNG', wrap(renderStill)), button('PNG sequence (.zip)', wrap(renderPNGSequence))), row('', button('Video · frame-by-frame (.webm)', wrap(() => renderVideo())), button('Video · realtime', wrap(() => renderVideo({ realtime: true })))),
-      hint('Frame-by-frame renders every frame exactly (slow but perfect). Realtime follows the clock. Audio tracks are mixed in.'));
+    b.append(row('', button('Still PNG', wrap(renderStill)), button('PNG sequence (.zip)', wrap(renderPNGSequence))),
+      hint('Video export always renders the timeline frame by frame. Viewport FPS drops never skip or duplicate frames.'));
+    b.append(el('h4', { text: 'Frame-exact video export' }));
+    let preset = 'standard', format = 'mp4';
+    const options = () => ({ preset, format });
+    const sumEl = hint(summarize(options()).text), prog = hint('');
+    b.append(row('Preset', select(Object.entries(PRESETS).map(([k, v]) => [k, v.label]), preset, v => { preset = v; sumEl.textContent = summarize(options()).text; })),
+      row('Format', select([['mp4', 'MP4 · H.264 + AAC'], ['webm', 'WebM · VP9/VP8 + Opus']], format, v => { format = v; })),
+      sumEl,
+      row('', button('Export video', wrap(async () => {
+        const r = requestVideo({ ...options(), includeAudio: true });
+        sumEl.textContent = 'Exporting: ' + r.summary;
+        const t = setInterval(() => {
+          try {
+            const x = exportStatus(r.jobId);
+            prog.textContent = `${x.state} ${x.percent}%${x.currentFrame != null ? ' · frame ' + x.currentFrame : ''}${x.etaSeconds != null ? ' · ETA ' + x.etaSeconds + 's' : ''}${x.error ? ' · ' + x.error : ''}`;
+            if (['done', 'failed', 'cancelled'].includes(x.state)) {
+              clearInterval(t);
+              if (x.state === 'done' && x.result) prog.textContent += ` · ${x.result.format.toUpperCase()} ${x.result.width}×${x.result.height} · ${x.result.fps} fps · ${x.result.durationSeconds}s · ${x.result.sizeBytes} bytes · Download is ready in the editor.`;
+            }
+          } catch (error) { clearInterval(t); prog.textContent = error.message; }
+        }, 500);
+      })), button('Cancel', () => { try { cancelExport(); } catch (e) { status(e.message, true); } })), prog,
+      hint('The preset controls resolution and quality only. FPS and duration always come from the timeline. A verified local download appears when the export finishes.'));
     b.append(el('h4', { text: 'Edit performance' }));
     const p = performanceSettings();
     const apply = async () => { await applyPerformanceSettings(); status('Edit performance updated'); };
@@ -45,9 +68,11 @@ registerPanel({ id: 'render', title: 'Render', tab: ['Render'],
       row('Render lights', checkbox(p.lights, v => { app.performance.lights = v; })),
       row('Frustum culling', checkbox(p.frustumCulling, v => { app.performance.frustumCulling = v; })),
       row('Culling distance', numberInput(p.cullingDistance, v => { app.performance.cullingDistance = v; }, { step: 10, min: 10, max: 800 })),
+      row('Editor FPS cap', numberInput(p.fpsLimit, v => { app.performance.fpsLimit = v; }, { step: 5, min: 5, max: 120 })),
+      row('Battery saver', checkbox(p.batterySaver, v => { app.performance.batterySaver = v; })),
       row('Raw mode (textures off)', checkbox(p.rawMode, v => { app.performance.rawMode = v; })),
       row('', button('Apply edit settings', wrap(apply))),
-      hint('Edit mode uses the selected quality, shadows/lights, culling and raw texture mode. Final video, still and PNG renders temporarily use full quality, shadows, lights, textures and maximum view distance.'));
+      hint('Edit Mode is optimized for a cool, responsive viewport: reduced render scale, a frame cap, optional battery saver, LOD, culling and reduced effects. Final exports temporarily switch to full quality and restore the exact Edit Mode settings afterwards.'));
   } });
 
 registerPanel({ id: 'scenes', title: 'Scenes', tab: ['Scenes'],

@@ -1,10 +1,40 @@
 [
   {
     "name": "studio.get_state",
-    "description": "Return the active project, timeline, selection, camera, and a full summary of editor objects.",
+    "description": "Get concise project state by default. Request detail:\"full\" plus filters and paging to inspect objects without truncating huge scenes.",
     "inputSchema": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "detail": {
+          "type": "string",
+          "enum": [
+            "summary",
+            "full"
+          ],
+          "default": "summary",
+          "description": "Summary is the safe default. Use full to page through scene objects."
+        },
+        "kind": {
+          "type": "string",
+          "description": "Optional exact object-kind filter."
+        },
+        "nameContains": {
+          "type": "string",
+          "description": "Optional case-insensitive name filter."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Pagination offset for object details."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 50,
+          "description": "Maximum objects in this page."
+        }
+      },
       "required": [],
       "additionalProperties": false
     }
@@ -52,6 +82,18 @@
         "rawMode": {
           "type": "boolean",
           "description": "Hide textures in edit mode while keeping model geometry and base colors."
+        },
+        "fpsLimit": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 120,
+          "default": 30,
+          "description": "Editor viewport fps cap. Does not affect export fps."
+        },
+        "batterySaver": {
+          "type": "boolean",
+          "default": false,
+          "description": "Reduce editor workload and cap viewport around 20 fps."
         }
       },
       "required": [],
@@ -60,7 +102,7 @@
   },
   {
     "name": "scene.list_objects",
-    "description": "List all editor objects with ids, hierarchy, transforms, type and mesh topology.",
+    "description": "List scene objects with optional kind/name filters and paging (maximum 200 per page).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -71,6 +113,26 @@
         "includeHelpers": {
           "type": "boolean",
           "description": "Include helper and hidden objects."
+        },
+        "nameContains": {
+          "type": "string",
+          "description": "Optional case-insensitive object name filter."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 50
+        },
+        "includeHidden": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include disabled scene objects when true."
         }
       },
       "required": [],
@@ -204,6 +266,10 @@
         "options": {
           "type": "object",
           "description": "Optional type-specific settings such as light type, prop type, title text, or character rig option."
+        },
+        "requestId": {
+          "type": "string",
+          "description": "Optional idempotency key: a retried call with the same requestId returns the first result instead of running twice."
         }
       },
       "required": [
@@ -436,6 +502,10 @@
             "bounce",
             "elastic"
           ]
+        },
+        "requestId": {
+          "type": "string",
+          "description": "Optional idempotency key: a retried call with the same requestId returns the first result instead of running twice."
         }
       },
       "required": [
@@ -448,7 +518,7 @@
   },
   {
     "name": "model.subdivide",
-    "description": "Subdivide a selected rigid mesh into four triangles per source triangle per level (1\u20133 levels).",
+    "description": "Subdivide a selected rigid mesh into four triangles per source triangle per level (1–3 levels).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -458,7 +528,7 @@
         },
         "levels": {
           "type": "integer",
-          "description": "Subdivision levels (1\u20133).",
+          "description": "Subdivision levels (1–3).",
           "default": 1
         }
       },
@@ -673,12 +743,12 @@
         },
         "roughness": {
           "type": "number",
-          "description": "Roughness 0\u20131.",
+          "description": "Roughness 0–1.",
           "default": 0.6
         },
         "metallic": {
           "type": "number",
-          "description": "Metallic 0\u20131.",
+          "description": "Metallic 0–1.",
           "default": 0
         },
         "meshId": {
@@ -749,12 +819,12 @@
         },
         "size": {
           "type": "integer",
-          "description": "Texture dimensions (64\u20132048).",
+          "description": "Texture dimensions (64–2048).",
           "default": 1024
         },
         "scale": {
           "type": "integer",
-          "description": "Pattern density (1\u201364).",
+          "description": "Pattern density (1–64).",
           "default": 8
         },
         "seed": {
@@ -904,17 +974,16 @@
           "description": "Position [x,y,z]."
         },
         "target": {
-          "type": "array",
-          "items": {
-            "type": "number",
-            "description": "X,Y,Z"
-          },
-          "description": "Look-at target [x,y,z]."
+          "description": "Optional initial look-at target: [x,y,z] or a scene object id/name."
         },
         "fovDeg": {
           "type": "number",
           "description": "Field of view in degrees.",
           "default": 50
+        },
+        "requestId": {
+          "type": "string",
+          "description": "Optional idempotency key: a retried call with the same requestId returns the first result instead of running twice."
         }
       },
       "required": [],
@@ -1072,6 +1141,16 @@
             "noir",
             "studio"
           ]
+        },
+        "keepEnvironment": {
+          "type": "boolean",
+          "default": true,
+          "description": "Keep the existing HDRI and sky environment."
+        },
+        "keepFog": {
+          "type": "boolean",
+          "default": true,
+          "description": "Keep the current fog settings."
         }
       },
       "required": [
@@ -1147,7 +1226,7 @@
       "properties": {
         "fps": {
           "type": "integer",
-          "description": "FPS (1\u2013120)."
+          "description": "FPS (1–120)."
         }
       },
       "required": [
@@ -1200,14 +1279,22 @@
         },
         "interpolation": {
           "type": "string",
-          "description": "Interpolation.",
           "enum": [
-            "smooth",
-            "linear",
             "step",
+            "linear",
+            "smooth",
+            "ease_in",
+            "ease_out",
+            "ease_in_out",
             "bounce",
-            "elastic"
-          ]
+            "elastic",
+            "custom"
+          ],
+          "description": "Numeric keys default to smooth. Discrete values require step."
+        },
+        "requestId": {
+          "type": "string",
+          "description": "Optional idempotency key: a retried call with the same requestId returns the first result instead of running twice."
         }
       },
       "required": [
@@ -1301,6 +1388,10 @@
         "id": {
           "type": "string",
           "description": "Character root id/name; defaults to selected."
+        },
+        "requestId": {
+          "type": "string",
+          "description": "Optional idempotency key: a retried call with the same requestId returns the first result instead of running twice."
         }
       },
       "required": [],
@@ -1333,7 +1424,7 @@
         },
         "amount": {
           "type": "number",
-          "description": "Expression strength 0\u20131.",
+          "description": "Expression strength 0–1.",
           "default": 1
         }
       },
@@ -1375,7 +1466,7 @@
   },
   {
     "name": "title.add",
-    "description": "Add a title card to the active camera at an optional frame range.",
+    "description": "Add a title card to a chosen camera at an optional inclusive frame range.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1389,16 +1480,32 @@
         },
         "start": {
           "type": "integer",
-          "description": "Fade start frame."
+          "description": "Inclusive fade start frame (alias for startFrame)."
         },
         "end": {
           "type": "integer",
-          "description": "Fade end frame."
+          "description": "Inclusive fade end frame (alias for endFrame)."
         },
         "background_opacity": {
           "type": "number",
-          "description": "Card background opacity 0\u20131.",
+          "description": "Card background opacity 0–1.",
           "default": 0.9
+        },
+        "cameraId": {
+          "type": "string",
+          "description": "Assign this title to a specific camera id/name instead of the active camera."
+        },
+        "requestId": {
+          "type": "string",
+          "description": "Optional idempotency key: a retried call with the same requestId returns the first result instead of running twice."
+        },
+        "startFrame": {
+          "type": "integer",
+          "description": "Inclusive first frame of the title."
+        },
+        "endFrame": {
+          "type": "integer",
+          "description": "Inclusive last frame of the title."
         }
       },
       "required": [],
@@ -1407,7 +1514,7 @@
   },
   {
     "name": "caption.add",
-    "description": "Add a camera-attached dialogue caption.",
+    "description": "Add a camera-attached dialogue caption to a chosen camera and frame range.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1427,6 +1534,18 @@
           "type": "number",
           "description": "Vertical position fraction.",
           "default": 0.34
+        },
+        "cameraId": {
+          "type": "string",
+          "description": "Assign this caption to a specific camera id/name instead of the active camera."
+        },
+        "startFrame": {
+          "type": "integer",
+          "description": "Inclusive first frame of the caption."
+        },
+        "endFrame": {
+          "type": "integer",
+          "description": "Inclusive last frame of the caption."
         }
       },
       "required": [
@@ -1517,6 +1636,10 @@
         "frame": {
           "type": "integer",
           "description": "Frame number; defaults to playhead."
+        },
+        "includeHelpers": {
+          "type": "boolean",
+          "description": "Show gizmos/empties/handles (default false = clean render)"
         }
       },
       "required": [],
@@ -1539,13 +1662,17 @@
         },
         "columns": {
           "type": "integer",
-          "description": "Contact sheet columns (1\u20136).",
+          "description": "Contact sheet columns (1–6).",
           "default": 4
         },
         "width": {
           "type": "integer",
           "description": "Thumbnail width in pixels.",
           "default": 320
+        },
+        "includeHelpers": {
+          "type": "boolean",
+          "description": "Show gizmos/empties/handles (default false = clean render)"
         }
       },
       "required": [],
@@ -1554,7 +1681,7 @@
   },
   {
     "name": "render.export_png_sequence",
-    "description": "Render the complete output range to a ZIP of numbered PNG frames and return a hosted download link.",
+    "description": "Render every timeline frame as a PNG and return a ZIP file attachment. Does not create a hosted download link.",
     "inputSchema": {
       "type": "object",
       "properties": {},
@@ -1564,13 +1691,57 @@
   },
   {
     "name": "render.export_video",
-    "description": "Render the complete output range to a WebM movie with timeline audio and return a hosted download link.",
+    "description": "Alias for render.request_video: queue a frame-exact local video export job. The finished file is downloaded from the editor; no hosted-link generation or sending is provided.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "realtime": {
+        "preset": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "standard",
+            "cinema",
+            "shorts",
+            "max"
+          ],
+          "default": "standard",
+          "description": "Resolution/quality preset. Never changes timeline fps."
+        },
+        "startFrame": {
+          "type": "integer",
+          "description": "Optional inclusive start frame; defaults to timeline start."
+        },
+        "endFrame": {
+          "type": "integer",
+          "description": "Optional inclusive end frame; defaults to timeline end."
+        },
+        "camera": {
+          "type": "string",
+          "description": "Optional scene camera id or exact name."
+        },
+        "includeAudio": {
           "type": "boolean",
-          "description": "True for realtime timing; false for deterministic frame-by-frame rendering."
+          "default": true,
+          "description": "Mix timeline voice/music tracks at frame-derived times."
+        },
+        "mbps": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 60,
+          "description": "Optional video bitrate override."
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "mp4",
+            "webm"
+          ],
+          "default": "mp4",
+          "description": "MP4 with H.264/AAC is preferred; WebM with VP9/VP8/Opus is available. If H.264 is unavailable, output may fall back to WebM."
+        },
+        "motionBlur": {
+          "type": "boolean",
+          "description": "Enable multi-sample motion blur for this export."
         }
       },
       "required": [],
@@ -1632,6 +1803,10 @@
           },
           "minItems": 3,
           "maxItems": 3
+        },
+        "requestId": {
+          "type": "string",
+          "description": "Optional idempotency key: a retried call with the same requestId returns the first result instead of running twice."
         }
       },
       "required": [],
@@ -1694,7 +1869,7 @@
   },
   {
     "name": "model.create_prop",
-    "description": "Create a complete built-in movie prop (multi-mesh grouped asset).",
+    "description": "Create a complete built-in movie prop (multi-mesh grouped asset). Colours apply to every prop type (houses, buildings, cars, trees, lamps).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1749,6 +1924,31 @@
             }
           },
           "additionalProperties": false
+        },
+        "color": {
+          "type": "string",
+          "description": "Main body colour, e.g. #c0392b"
+        },
+        "roofColor": {
+          "type": "string"
+        },
+        "trimColor": {
+          "type": "string"
+        },
+        "accentColor": {
+          "type": "string"
+        },
+        "style": {
+          "type": "string",
+          "enum": [
+            "flat",
+            "glossy",
+            "matte"
+          ]
+        },
+        "requestId": {
+          "type": "string",
+          "description": "Optional idempotency key: a retried call with the same requestId returns the first result instead of running twice."
         }
       },
       "required": [
@@ -1834,13 +2034,13 @@
   },
   {
     "name": "fx.create_effect",
-    "description": "Create a ready-to-use particle effect: rain, snow, fire, smoke or sparks.",
+    "description": "Create a ready-to-use particle effect: rain, snow, fire, smoke, sparks, dust or mist.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "type": {
           "type": "string",
-          "description": "Particle effect name: rain, snow, fire, smoke, sparks."
+          "description": "Particle effect name: rain, snow, fire, smoke, sparks, dust, mist."
         },
         "position": {
           "type": "array",
@@ -1868,6 +2068,37 @@
         "type"
       ],
       "additionalProperties": false
+    }
+  },
+  {
+    "name": "film.set_vfx",
+    "description": "Control god rays, screen-space light bounce (global illumination) and whether the editor viewport shows VFX.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "showInEditor": {
+          "type": "boolean"
+        },
+        "godrays": {
+          "type": "boolean"
+        },
+        "godrayStrength": {
+          "type": "number",
+          "description": "0 to 2"
+        },
+        "gi": {
+          "type": "boolean",
+          "description": "Light bounce on/off"
+        },
+        "giAmount": {
+          "type": "number",
+          "description": "0 to 3"
+        },
+        "giRadius": {
+          "type": "number",
+          "description": "Bounce distance in metres, 0.5 to 12"
+        }
+      }
     }
   },
   {
@@ -1934,7 +2165,7 @@
       "properties": {
         "intensity": {
           "type": "number",
-          "description": "Ambient intensity 0\u20135."
+          "description": "Ambient intensity 0–5."
         },
         "skyColor": {
           "type": "string",
@@ -1946,7 +2177,7 @@
         },
         "environmentIntensity": {
           "type": "number",
-          "description": "Environment reflection intensity 0\u20135."
+          "description": "Environment reflection intensity 0–5."
         }
       },
       "required": [],
@@ -2234,6 +2465,13 @@
         "bob": {
           "type": "number",
           "description": "Hip vertical bounce amplitude."
+        },
+        "returnToNeutral": {
+          "type": "boolean",
+          "description": "Default true: ease limbs back to rest after the last step."
+        },
+        "blend": {
+          "type": "integer"
         }
       },
       "required": [
@@ -2405,7 +2643,7 @@
         },
         "influences": {
           "type": "integer",
-          "description": "Maximum influences (1\u20134)."
+          "description": "Maximum influences (1–4)."
         }
       },
       "required": [
@@ -2798,11 +3036,11 @@
       "properties": {
         "width": {
           "type": "integer",
-          "description": "Output width 160\u20137680."
+          "description": "Output width 160–7680."
         },
         "height": {
           "type": "integer",
-          "description": "Output height 90\u20134320."
+          "description": "Output height 90–4320."
         },
         "qualityMbps": {
           "type": "number",
@@ -2810,7 +3048,9 @@
         },
         "fps": {
           "type": "integer",
-          "description": "Timeline and render frame rate (1\u2013120)."
+          "minimum": 1,
+          "maximum": 120,
+          "description": "Changes the timeline frame rate; export always uses this exact timeline fps."
         }
       },
       "required": [],
@@ -2835,7 +3075,7 @@
       "properties": {
         "apiToken": {
           "type": "string",
-          "description": "Sketchfab API token from Settings \u2192 Password & API. The editor attempts this token for the Download API too."
+          "description": "Sketchfab API token from Settings → Password & API. The editor attempts this token for the Download API too."
         }
       },
       "required": [
@@ -2887,7 +3127,7 @@
         },
         "limit": {
           "type": "integer",
-          "description": "Maximum results 1\u201324."
+          "description": "Maximum results 1–24."
         }
       },
       "required": [],
@@ -2927,7 +3167,7 @@
         },
         "limit": {
           "type": "integer",
-          "description": "Maximum results 1\u201350."
+          "description": "Maximum results 1–50."
         }
       },
       "required": [],
@@ -2985,6 +3225,10 @@
         "meshId": {
           "type": "string",
           "description": "Optional target mesh id for assigning downloaded texture maps."
+        },
+        "height": {
+          "type": "number",
+          "description": "Final height in metres (real-world size). The response always reports size."
         }
       },
       "required": [
@@ -3003,6 +3247,14 @@
         "url": {
           "type": "string",
           "description": "Full Sketchfab model page URL, e.g. https://sketchfab.com/3d-models/model-name-<uid>."
+        },
+        "height": {
+          "type": "number",
+          "description": "Final height in metres (real-world size). The response always reports size."
+        },
+        "requestId": {
+          "type": "string",
+          "description": "Optional idempotency key: a retried call with the same requestId returns the first result instead of running twice."
         }
       },
       "required": [
@@ -3020,6 +3272,14 @@
         "url": {
           "type": "string",
           "description": "Direct HTTP(S) model file URL."
+        },
+        "height": {
+          "type": "number",
+          "description": "Final height in metres (real-world size). The response always reports size."
+        },
+        "requestId": {
+          "type": "string",
+          "description": "Optional idempotency key: a retried call with the same requestId returns the first result instead of running twice."
         }
       },
       "required": [
@@ -3030,7 +3290,7 @@
   },
   {
     "name": "scene.find_objects",
-    "description": "Find scene objects by case-insensitive name or object kind and return their IDs, transforms and mesh summaries.",
+    "description": "Find scene objects by case-insensitive name/kind, with pagination.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3041,6 +3301,17 @@
         "kind": {
           "type": "string",
           "description": "Optional exact kind filter, such as mesh, camera, light, bone or title."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 50
         }
       },
       "required": [],
@@ -3515,13 +3786,17 @@
         "interpolation": {
           "type": "string",
           "enum": [
-            "smooth",
-            "linear",
             "step",
+            "linear",
+            "smooth",
+            "ease_in",
+            "ease_out",
+            "ease_in_out",
             "bounce",
             "elastic",
             "custom"
-          ]
+          ],
+          "description": "Numeric keys default to smooth. Discrete values require step."
         }
       },
       "required": [
@@ -3737,7 +4012,7 @@
         },
         "strength": {
           "type": "number",
-          "description": "Overall intensity 0\u20132 (1 = as designed)."
+          "description": "Overall intensity 0–2 (1 = as designed)."
         },
         "frame": {
           "type": "integer",
@@ -3765,7 +4040,7 @@
   },
   {
     "name": "face.set",
-    "description": "Set face controls now and optionally key them. params holds pose adjustments and strengths (eyeOpen, browTilt, mouthCurve, strength, eyeStrength, browStrength, mouthStrength, fxStrength, blink, scale, glow\u2026); effects holds extras 0\u20131.5 (blush, tears, hearts\u2026). Style overrides and colours are step keys.",
+    "description": "Set face controls now and optionally key them. params holds pose adjustments and strengths (eyeOpen, browTilt, mouthCurve, strength, eyeStrength, browStrength, mouthStrength, fxStrength, blink, scale, glow…); effects holds extras 0–1.5 (blush, tears, hearts…). Style overrides and colours are step keys.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -4362,6 +4637,845 @@
       "required": [
         "item"
       ]
+    }
+  },
+  {
+    "name": "studio.get_journal",
+    "description": "Recent tool calls and the ids they created. Use after a dropped connection to see what already ran instead of repeating it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer"
+        }
+      }
+    }
+  },
+  {
+    "name": "render.request_video",
+    "description": "Start a frame-exact local video export job. Returns a jobId immediately; poll render.export_status. When finished, the editor provides a local Download button. No hosted-link generator is included.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "preset": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "standard",
+            "cinema",
+            "shorts",
+            "max"
+          ],
+          "default": "standard",
+          "description": "Resolution/quality preset. Never changes timeline fps."
+        },
+        "startFrame": {
+          "type": "integer",
+          "description": "Optional inclusive start frame; defaults to timeline start."
+        },
+        "endFrame": {
+          "type": "integer",
+          "description": "Optional inclusive end frame; defaults to timeline end."
+        },
+        "camera": {
+          "type": "string",
+          "description": "Optional scene camera id or exact name."
+        },
+        "includeAudio": {
+          "type": "boolean",
+          "default": true,
+          "description": "Mix timeline voice/music tracks at frame-derived times."
+        },
+        "mbps": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 60,
+          "description": "Optional video bitrate override."
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "mp4",
+            "webm"
+          ],
+          "default": "mp4",
+          "description": "MP4 with H.264/AAC is preferred; WebM with VP9/VP8/Opus is available. If H.264 is unavailable, output may fall back to WebM."
+        },
+        "motionBlur": {
+          "type": "boolean",
+          "description": "Enable multi-sample motion blur for this export."
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "render.export_summary",
+    "description": "Preview the timeline-derived fps, inclusive frame range, duration and preset output dimensions. Does not start an export.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "preset": {
+          "type": "string"
+        },
+        "startFrame": {
+          "type": "number"
+        },
+        "endFrame": {
+          "type": "number"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 160,
+          "maximum": 7680
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 90,
+          "maximum": 4320
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "render.export_status",
+    "description": "Get export state (queued/rendering/encoding/done/failed/cancelled), percent, current frame, ETA, errors, verification and locally-downloadable result metadata.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "description": "Job id (default: latest)"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "render.cancel_export",
+    "description": "Cancel a queued or active frame-exact export. Edit Mode settings are restored after cancellation.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "description": "Job id (default: latest)"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "render.list_recoverable_exports",
+    "description": "List interrupted, failed or cancelled local video exports that have durable rendered-frame checkpoints and can be resumed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "render.resume_export",
+    "description": "Resume a saved local video export from the last consecutively checkpointed frame. The current scene must match the scene used by the original export. Encoding restarts from the cached rendered frames; missing frames are rendered again.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "description": "Saved export job id returned by render.request_video or render.list_recoverable_exports."
+        }
+      },
+      "required": [
+        "jobId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "render.discard_export_checkpoint",
+    "description": "Delete the saved frame checkpoints and metadata for an interrupted, failed or cancelled export, or remove a completed export result from browser storage.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "description": "Saved export job id to discard."
+        }
+      },
+      "required": [
+        "jobId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "shots.list",
+    "description": "List camera shots.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "shots.set",
+    "description": "Edit shot length/order/transition, name, assigned camera, lens and an optional camera move.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "number"
+        },
+        "frames": {
+          "type": "number"
+        },
+        "moveTo": {
+          "type": "number"
+        },
+        "transition": {
+          "type": "string",
+          "enum": [
+            "cut",
+            "fade",
+            "dip"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "description": "Optional shot label."
+        },
+        "cameraId": {
+          "type": "string",
+          "description": "Assign this shot to a specific scene camera id or name."
+        },
+        "lensMm": {
+          "type": "number",
+          "minimum": 8,
+          "maximum": 300,
+          "description": "Set the shot lens focal length in millimeters; keyed at the shot start."
+        },
+        "move": {
+          "type": "string",
+          "enum": [
+            "orbit",
+            "dolly_in",
+            "dolly_out",
+            "truck",
+            "crane_up",
+            "crane_down",
+            "pan",
+            "shake",
+            "push_to_target"
+          ],
+          "description": "Add this camera move over the shot duration."
+        },
+        "moveAmount": {
+          "type": "number",
+          "description": "Scale for the selected camera move."
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "shots.coverage_check",
+    "description": "Flag shot frames showing mostly empty ground or sky.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "threshold": {
+          "type": "number"
+        },
+        "samples": {
+          "type": "number"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "film.apply_look",
+    "description": "Look preset; keeps HDRI and fog.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "golden_hour",
+            "teal_orange",
+            "noir",
+            "dreamy",
+            "vivid",
+            "letterbox",
+            "neutral"
+          ]
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "project.health",
+    "description": "Warn about duplicates, heavy meshes, cameras inside geometry.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "project.save_version",
+    "description": "Save a snapshot.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "project.list_versions",
+    "description": "List snapshots.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "project.restore_version",
+    "description": "Roll back to a snapshot.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "number"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "studio.batch",
+    "description": "Run many tool calls in order; dryRun only lists them.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "calls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "arguments": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "dryRun": {
+          "type": "boolean"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "studio.undo",
+    "description": "Undo last change.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "studio.redo",
+    "description": "Redo.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "scene.generate_town",
+    "description": "Generate a complete street with a road, styled buildings/houses, trees, lamps and cars in one batch. Supports village, suburban, downtown and modern looks; sparse, normal or dense layouts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "length": {
+          "type": "number"
+        },
+        "spacing": {
+          "type": "number"
+        },
+        "roadWidth": {
+          "type": "number"
+        },
+        "density": {
+          "type": "string",
+          "enum": [
+            "sparse",
+            "normal",
+            "dense"
+          ],
+          "default": "normal"
+        },
+        "style": {
+          "type": "string",
+          "enum": [
+            "village",
+            "suburban",
+            "downtown",
+            "modern"
+          ],
+          "default": "suburban"
+        },
+        "trees": {
+          "type": "boolean",
+          "default": true
+        },
+        "lamps": {
+          "type": "boolean",
+          "default": true
+        },
+        "cars": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "character.walk_path",
+    "description": "Walk or run a character along [x,z] points with auto-ground.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "speed": {
+          "type": "number"
+        },
+        "start": {
+          "type": "number"
+        },
+        "facingOffset": {
+          "type": "number"
+        },
+        "autoGround": {
+          "type": "boolean"
+        },
+        "run": {
+          "type": "boolean"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "character.action",
+    "description": "Key an action on an auto-rigged character.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "enum": [
+            "jump",
+            "wave",
+            "sit",
+            "idle"
+          ]
+        },
+        "start": {
+          "type": "number"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "camera.lens",
+    "description": "Lens preset on the active camera.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mm": {
+          "type": "number"
+        },
+        "focus": {
+          "type": "number"
+        },
+        "blur": {
+          "type": "boolean"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "face.talk",
+    "description": "Animate mouth from audio loudness.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "audioId": {
+          "type": "string"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "audio.snap_cuts_to_beats",
+    "description": "Move camera cuts to nearby beats.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "audioId": {
+          "type": "string"
+        },
+        "sensitivity": {
+          "type": "number"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "audio.set_role",
+    "description": "Mark a clip voice or music; music ducks under voice in export.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "audioId": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "voice",
+            "music"
+          ]
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "view.toggle_stats",
+    "description": "Stats and camera collision overlay.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "world.weather",
+    "description": "Weather preset.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "rain",
+            "snow",
+            "fog",
+            "clear"
+          ]
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "camera.whip_pan",
+    "description": "Quick pan on the active camera.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "number"
+        },
+        "frames": {
+          "type": "number"
+        },
+        "degrees": {
+          "type": "number"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "object.animate_in_out",
+    "description": "Animate an object or title in or out.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "style": {
+          "type": "string",
+          "enum": [
+            "pop",
+            "rise",
+            "slide"
+          ]
+        },
+        "start": {
+          "type": "number"
+        },
+        "frames": {
+          "type": "number"
+        },
+        "out": {
+          "type": "boolean"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "scene.snap_to_surface",
+    "description": "Drop an object onto what is below it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "view.toggle_waveform",
+    "description": "Audio waveform lane.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "scene.layout_grid",
+    "description": "Snap dragged objects to a grid; 0 turns it off.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "type": "number"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "film.light_overlay",
+    "description": "Light leak and lens flare (0-1) in exported video.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "leak": {
+          "type": "number"
+        },
+        "flare": {
+          "type": "number"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "model.create_props",
+    "description": "Create many built-in props in one atomic call. If any prop fails, already-created props from this call are removed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "objects": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Built-in prop type such as house, building, tree, lamp, road or car."
+              },
+              "name": {
+                "type": "string"
+              },
+              "position": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "rotationY": {
+                "type": "number"
+              },
+              "scale": {
+                "type": "number"
+              },
+              "color": {
+                "type": "string"
+              },
+              "roofColor": {
+                "type": "string"
+              },
+              "trimColor": {
+                "type": "string"
+              },
+              "accentColor": {
+                "type": "string"
+              },
+              "style": {
+                "type": "string",
+                "enum": [
+                  "flat",
+                  "faceted",
+                  "glossy",
+                  "matte"
+                ]
+              },
+              "options": {
+                "type": "object",
+                "description": "Prop-specific size and geometry settings."
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": [
+        "objects"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scene.set_colors",
+    "description": "Set the base color of one object or many objects in a single call. All targets and colors are validated before changes are applied.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string",
+          "description": "Hex color #RRGGBB."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "color": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "color"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "animation.keyframe_set_many",
+    "description": "Create up to 2,000 animation keys in a single batch. Numeric tracks default to smooth interpolation; discrete values must use step.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2000,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "sub": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "frame": {
+                "type": "number"
+              },
+              "value": {},
+              "interpolation": {
+                "type": "string",
+                "enum": [
+                  "step",
+                  "linear",
+                  "smooth",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out",
+                  "bounce",
+                  "elastic",
+                  "custom"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "keys"
+      ],
+      "additionalProperties": false
     }
   }
 ]

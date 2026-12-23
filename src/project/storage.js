@@ -1,8 +1,8 @@
 // IndexedDB persistence shared by project snapshots, scene records, assets and
 // editor connection settings. Keep the database API dependency-free.
 const DB_NAME = 'blendr-babylon';
-const DB_VERSION = 2;
-const STORES = ['kv', 'assets', 'scenes', 'settings'];
+const DB_VERSION = 3;
+const STORES = ['kv', 'assets', 'scenes', 'settings', 'exportJobs', 'exportFrames'];
 
 let dbPromise = null;
 
@@ -62,3 +62,37 @@ export async function listSceneRecords() {
   });
 }
 
+
+
+// Durable frame-exact export checkpoints. Each rendered frame is an independent
+// Blob record so a browser restart never requires keeping the whole sequence in RAM.
+export const putExportJob = job => transaction('exportJobs', 'readwrite', store => store.put(job, job.id));
+export const getExportJob = id => transaction('exportJobs', 'readonly', store => store.get(id));
+export const deleteExportJob = id => transaction('exportJobs', 'readwrite', store => store.delete(id));
+export async function listExportJobs() {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('exportJobs', 'readonly');
+    const request = tx.objectStore('exportJobs').getAll();
+    request.onsuccess = () => resolve(request.result || []);
+    request.onerror = () => reject(request.error);
+  });
+}
+export const exportFrameKey = (jobId, index) => `${jobId}:${String(index).padStart(7, '0')}`;
+export const putExportFrame = (jobId, index, blob) => transaction('exportFrames', 'readwrite', store => store.put({ jobId, index, blob, savedAt: Date.now() }, exportFrameKey(jobId, index)));
+export const getExportFrame = (jobId, index) => transaction('exportFrames', 'readonly', store => store.get(exportFrameKey(jobId, index)));
+export async function deleteExportFrames(jobId) {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('exportFrames', 'readwrite');
+    const store = tx.objectStore('exportFrames');
+    const request = store.getAllKeys();
+    request.onsuccess = () => {
+      const prefix = `${jobId}:`;
+      for (const key of request.result) if (String(key).startsWith(prefix)) store.delete(key);
+    };
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error || request.error);
+    tx.onabort = () => reject(tx.error || new Error('Could not clear export frame checkpoints'));
+  });
+}

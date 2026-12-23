@@ -13,6 +13,8 @@ export function initEngine(host) {
   scene.ambientColor = new Color3(0.2, 0.2, 0.22);
   scene.skipPointerMovePicking = true;
   scene.skipFrustumClipping = false;
+  // fire/spark lights must not push the user's lights out of the material's default limit of 4
+  scene.onNewMaterialAddedObservable.add(m => queueMicrotask(() => { if ('maxSimultaneousLights' in m) m.maxSimultaneousLights = 8; if (m.getClassName() === 'PBRMaterial') m.enableSpecularAntiAliasing = true; }));
   Object.assign(app, { engine, scene, canvas, host });
 
   const cam = new ArcRotateCamera('Editor View', 0.85, 1.12, 17, new Vector3(0, 1.2, 0), scene);
@@ -52,11 +54,41 @@ export function layoutViewport() {
 }
 
 export function startRenderLoop(beforeRender) {
-  const { engine, scene } = app;
+  const { engine, scene, canvas } = app;
+  const sel = document.getElementById('editQ');
+  try { const v = localStorage.getItem('blendr.editQ'); if (v && sel) sel.value = v; } catch {}
+  let last = 0, dirty = true, lastCam = null;
+  const invalidate = () => { dirty = true; };
+  const events = ['editor-vfx','hierarchy','selection','transform','material-changed','material','film','world','keys','range','transport','performance','viewport-resized','camera-view','audio','fx','scenes','mcp-status'];
+  events.forEach(name => bus.on(name, invalidate));
+  canvas?.addEventListener('pointerdown', invalidate, { passive: true });
+  canvas?.addEventListener('pointerup', invalidate, { passive: true });
+  canvas?.addEventListener('pointermove', e => { if (e.buttons) invalidate(); }, { passive: true });
+  canvas?.addEventListener('wheel', invalidate, { passive: true });
+  sel?.addEventListener('change', () => { try { localStorage.setItem('blendr.editQ', sel.value); } catch {} invalidate(); });
+  document.addEventListener('visibilitychange', invalidate);
+  const cameraState = () => {
+    const c = scene.activeCamera;
+    if (!c) return '';
+    const t = c.target?.asArray?.() || [];
+    return [c.alpha,c.beta,c.radius,c.position?.x,c.position?.y,c.position?.z,...t].map(v => Number(v || 0).toFixed(4)).join('|');
+  };
   engine.runRenderLoop(() => {
-    if (app.exporting) return;
-    beforeRender?.(engine.getDeltaTime() / 1000);
-    scene.render();
+    const now = performance.now();
+    if (app.exporting || document.hidden) { last = now; return; }
+    const [scale, uiFps] = (sel?.value || '0.75,30').split(',').map(Number);
+    const cap = app.performance.batterySaver ? Math.min(20, app.performance.fpsLimit || 20) : (app.performance.fpsLimit || uiFps || 30);
+    const fps = Math.max(1, Math.min(uiFps || 30, cap));
+    const cam = cameraState(); if (cam !== lastCam) { dirty = true; lastCam = cam; }
+    const c = scene.activeCamera;
+    if (c && (Math.abs(c.inertialAlphaOffset || 0) > 1e-5 || Math.abs(c.inertialBetaOffset || 0) > 1e-5 || Math.abs(c.inertialRadiusOffset || 0) > 1e-5)) dirty = true;
+    const liveFx = app.editFx && scene.particleSystems.length > 0;   // keep fire, rain… moving while idle
+    if (!dirty && !app.playing && !liveFx) return;
+    if (now - last < 1000 / fps - 1) return;
+    if (engine.getHardwareScalingLevel() !== 1 / scale) engine.setHardwareScalingLevel(1 / scale);
+    const dt = Math.min(0.25, last ? (now - last) / 1000 : 1 / fps); last = now;
+    beforeRender?.(dt);
+    scene.render(); dirty = false;
   });
 }
 

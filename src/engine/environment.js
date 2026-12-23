@@ -1,6 +1,7 @@
 // World: gradient sky dome, reflection-probe IBL, ground, grid, fog, HDR environments and lighting presets.
 import { MeshBuilder, StandardMaterial, PBRMaterial, DynamicTexture, Texture, Color3, Color4, Vector3, Mesh,
   HemisphericLight, ReflectionProbe, RenderTargetTexture, HDRCubeTexture, Scene, CubeTexture } from 'babylon';
+import { getSetting, putSetting } from '../project/storage.js';
 import { app, bus, status } from '../core/app.js';
 import { tag } from '../scene/registry.js';
 import { registerMeshForShadows } from './shadows.js';
@@ -98,17 +99,20 @@ export function setSky(top, bottom) { world.skyTop = top; world.skyBottom = bott
 export function setFog(f) { world.fog = f; applyWorld(); }
 
 /** Import an equirectangular .hdr file (kept local through an object URL). Babylon builds the cube + spherical harmonics. */
-export function loadHDR(file) {
+export function loadHDR(file, { persist = true } = {}) {
+  return new Promise(resolve => {
   const url = URL.createObjectURL(file);
   const tex = new HDRCubeTexture(url, app.scene, 512, false, true, false, true, () => {
     clearHDR(false);
     hdrTex = tex; world.hdr = true;
+    if (persist) { world.hdrKey = 'hdr:' + file.name + ':' + file.size; putSetting(world.hdrKey, file).catch(() => {}); } // survives reloads
     app.scene.environmentTexture = tex;
     const mat = sky.material; mat.emissiveTexture = null; mat.reflectionTexture = tex.clone();
     mat.reflectionTexture.coordinatesMode = Texture.SKYBOX_MODE; mat.disableLighting = true;
     hemi.intensity = 0.12; world.ambient = 0.12;
-    applyWorld(); status('HDR environment loaded: ' + file.name); URL.revokeObjectURL(url);
-  }, () => { status('HDR load failed (use an equirectangular .hdr file)', true); URL.revokeObjectURL(url); });
+    applyWorld(); status('HDR environment loaded: ' + file.name); URL.revokeObjectURL(url); resolve(true);
+  }, () => { status('HDR load failed (use an equirectangular .hdr file)', true); URL.revokeObjectURL(url); resolve(false); });
+  });
 }
 export function clearHDR(reapply = true) {
   if (hdrTex) { hdrTex.dispose(); hdrTex = null; }
@@ -120,4 +124,19 @@ export function setHelpersVisible(on) { grid.setEnabled(on && world.gridOn !== f
 export function toggleGrid() { world.gridOn = world.gridOn === false; grid.setEnabled(world.gridOn); return world.gridOn; }
 
 export function serializeWorld() { return JSON.parse(JSON.stringify({ ...world })); }
-export function restoreWorld(w) { Object.assign(world, { fog: null, hdr: false }, w || {}); world.hdr = false; applyWorld(); grid.setEnabled(world.gridOn !== false); }
+export async function restoreWorld(w) {
+  Object.assign(world, { fog: null, hdr: false, hdrKey: null }, w || {});
+  const key = world.hdrKey;
+  world.hdr = false; applyWorld(); grid.setEnabled(world.gridOn !== false);
+  if (key) {
+    try {
+      const file = await getSetting(key);
+      if (file) {
+        const loaded = await loadHDR(file, { persist: false });
+        if (loaded) { world.hdrKey = key; world.hdr = true; applyWorld(); }
+        else { world.hdr = false; status(`Could not restore saved HDRI (${file.name || 'environment'}).`, true); }
+      }
+    } catch (error) { world.hdr = false; status(`Could not restore saved HDRI: ${error.message}`, true); }
+  }
+  return { hdr: !!world.hdr, fog: world.fog };
+}

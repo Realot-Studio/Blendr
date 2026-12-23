@@ -1,50 +1,188 @@
-// Weather / fire / smoke / spark effects using Babylon's ParticleSystem (soft round sprite generated on a DynamicTexture).
-import { ParticleSystem, DynamicTexture, TransformNode, MeshBuilder, StandardMaterial, Color3, Color4, Vector3 } from 'babylon';
-import { app, status, fail } from '../core/app.js';
+// Weather / fire / smoke / spark effects on Babylon's ParticleSystem: procedural noise sprites, colour and size
+// gradients over each particle's life, velocity-stretched streaks, turbulence, ground splashes/bounces, and a
+// flickering point light so fire and sparks actually light the scene. An effect can have several layers.
+import { ParticleSystem, DynamicTexture, TransformNode, MeshBuilder, StandardMaterial, PointLight, Color3, Color4, Vector3 } from 'babylon';
+import { app, fail } from '../core/app.js';
 import { tag, uniqueName, emitHierarchy } from './registry.js';
 import { select } from './selection.js';
+import { setEditorVfx } from '../engine/vfx.js';
 
-let sprite;
-function spriteTexture() {
-  if (sprite && !sprite.isDisposed?.()) return sprite;
-  sprite = new DynamicTexture('particleSprite', 64, app.scene, true);
-  const c = sprite.getContext(), g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.4, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-  c.fillStyle = g; c.fillRect(0, 0, 64, 64); sprite.update(); sprite.hasAlpha = true; return sprite;
+/* ---------------- procedural sprites ---------------- */
+const sprites = new Map();
+const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+const noise = (x, y) => {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash(xi, yi) + (hash(xi + 1, yi) - hash(xi, yi)) * u, b = hash(xi, yi + 1) + (hash(xi + 1, yi + 1) - hash(xi, yi + 1)) * u;
+  return a + (b - a) * v;
+};
+const fbm = (x, y) => noise(x, y) * 0.55 + noise(x * 2.1, y * 2.1) * 0.28 + noise(x * 4.3, y * 4.3) * 0.17;
+const sat = v => Math.min(1, Math.max(0, v));
+
+// alpha as a function of (x, y) in -1..1
+const SHAPES = {
+  soft:   (x, y) => sat(1 - Math.hypot(x, y)) ** 1.8,
+  puff:   (x, y) => { const r = Math.hypot(x, y); return sat((1 - r) * 1.6) * sat(fbm(x * 2.4 + 7, y * 2.4 + 3) * 2.1 - 0.45); },
+  flame:  (x, y) => { const w = (fbm(x * 2 + 11, y * 2 + 5) - 0.5) * 0.7; const r = Math.hypot((x + w) * 1.45, y * 0.95 + w * 0.4); return sat(1 - r) ** 1.2 * sat(fbm(x * 3.5, y * 2.5 + 9) * 1.9 - 0.15); },
+  streak: (x, y) => sat(1 - Math.abs(x) * 2.8) * sat(1 - y * y),
+  flake:  (x, y) => { const r = Math.hypot(x, y), arms = Math.abs(Math.cos(Math.atan2(y, x) * 3)); return sat((1 - r) * 2.2) * (0.45 + 0.55 * sat(arms * 1.4 - r * 0.6)); },
+};
+function sprite(name) {
+  const old = sprites.get(name);
+  if (old && app.scene.textures.includes(old)) return old;
+  const size = 128, t = new DynamicTexture('fx ' + name, size, app.scene, true), ctx = t.getContext(), img = ctx.createImageData(size, size);
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const p = (j * size + i) * 4;
+    img.data[p] = img.data[p + 1] = img.data[p + 2] = 255;
+    img.data[p + 3] = sat(SHAPES[name]((i + 0.5) / size * 2 - 1, (j + 0.5) / size * 2 - 1)) * 255;
+  }
+  ctx.putImageData(img, 0, 0); t.update(); t.hasAlpha = true; sprites.set(name, t); return t;
 }
 
-export const FX_TYPES = {
-  rain:   { n: 4000, rate: 1800, life: [0.9, 1.1], size: [0.03, 0.06], power: [14, 18], dir: [[-0.05, -1, -0.05], [0.05, -1, 0.05]], box: [10, 0, 10], h: 12, c1: [0.62, 0.78, 1, 0.55], c2: [0.7, 0.85, 1, 0.3], blend: ParticleSystem.BLENDMODE_STANDARD, grav: [0, -4, 0] },
-  snow:   { n: 3000, rate: 450,  life: [6, 9],   size: [0.05, 0.12], power: [0.3, 0.8], dir: [[-0.2, -1, -0.2], [0.2, -1, 0.2]], box: [12, 0, 12], h: 9, c1: [1, 1, 1, 0.9], c2: [0.85, 0.92, 1, 0.7], blend: ParticleSystem.BLENDMODE_STANDARD, grav: [0, -0.2, 0] },
-  fire:   { n: 900,  rate: 260,  life: [0.5, 1.1], size: [0.25, 0.55], power: [1.2, 2.4], dir: [[-0.2, 1, -0.2], [0.2, 1, 0.2]], box: [0.25, 0, 0.25], h: 0, c1: [1, 0.55, 0.1, 1], c2: [1, 0.2, 0.02, 0.7], dead: [0.2, 0, 0, 0], blend: ParticleSystem.BLENDMODE_ONEONE, grav: [0, 1.2, 0], scaleOverLife: true },
-  smoke:  { n: 600,  rate: 55,   life: [2.5, 4.5], size: [0.5, 1.1], power: [0.7, 1.4], dir: [[-0.15, 1, -0.15], [0.15, 1, 0.15]], box: [0.3, 0, 0.3], h: 0, c1: [0.45, 0.45, 0.47, 0.5], c2: [0.6, 0.6, 0.62, 0.35], dead: [0.7, 0.7, 0.72, 0], blend: ParticleSystem.BLENDMODE_STANDARD, grav: [0, 0.5, 0], grow: 2.6 },
-  sparks: { n: 800,  rate: 140,  life: [0.8, 1.6], size: [0.04, 0.1], power: [3, 6.5], dir: [[-0.6, 1, -0.6], [0.6, 1.6, 0.6]], box: [0.1, 0, 0.1], h: 0, c1: [1, 0.85, 0.35, 1], c2: [1, 0.55, 0.12, 1], dead: [1, 0.2, 0, 0], blend: ParticleSystem.BLENDMODE_ONEONE, grav: [0, -7, 0] },
-};
+/* ---------------- effect recipes ---------------- */
+const ADD = ParticleSystem.BLENDMODE_ADD, MIX = ParticleSystem.BLENDMODE_STANDARD;
+// colors: [age, r, g, b, a] · sizes: [age, factor]
+const FIRE_CORE = { sprite: 'flame', n: 700, rate: 190, life: [0.45, 1.05], size: [0.45, 0.95], power: [0.9, 1.9], dir: [[-0.18, 1, -0.18], [0.18, 1.3, 0.18]], box: [0.22, 0, 0.22], grav: [0, 1.6, 0], blend: ADD, spin: 1.2, rot: 0.35, turb: 2.2,
+  colors: [[0, 1, 0.82, 0.45, 0], [0.1, 1, 0.68, 0.22, 0.75], [0.45, 1, 0.3, 0.04, 0.55], [0.8, 0.45, 0.06, 0.01, 0.28], [1, 0.1, 0, 0, 0]], sizes: [[0, 0.55], [0.25, 1.1], [1, 0.2]] };
+const SMOKE = { sprite: 'puff', n: 400, rate: 26, life: [3, 5], size: [0.55, 1.0], power: [0.5, 1.1], dir: [[-0.2, 1, -0.2], [0.2, 1, 0.2]], box: [0.25, 0, 0.25], grav: [0.12, 0.28, 0], blend: MIX, spin: 0.45, turb: 0.7,
+  colors: [[0, 0.3, 0.29, 0.29, 0], [0.18, 0.34, 0.33, 0.34, 0.5], [0.6, 0.48, 0.48, 0.5, 0.28], [1, 0.65, 0.65, 0.68, 0]], sizes: [[0, 0.6], [0.4, 1.7], [1, 3.4]] };
 
-function configure(ps, cfg, opt) {
-  ps.particleTexture = spriteTexture();
-  ps.minEmitBox = new Vector3(-cfg.box[0] * opt.spread, 0, -cfg.box[2] * opt.spread); ps.maxEmitBox = new Vector3(cfg.box[0] * opt.spread, 0, cfg.box[2] * opt.spread);
-  ps.direction1 = new Vector3(...cfg.dir[0]); ps.direction2 = new Vector3(...cfg.dir[1]);
-  ps.color1 = new Color4(...cfg.c1); ps.color2 = new Color4(...cfg.c2); ps.colorDead = new Color4(...(cfg.dead || [cfg.c2[0], cfg.c2[1], cfg.c2[2], 0]));
-  ps.minSize = cfg.size[0]; ps.maxSize = cfg.size[1];
+const RECIPES = {
+  fire: { h: 0, light: { color: '#ff8a2a', intensity: 26, range: 18, y: 0.7 }, layers: [
+    FIRE_CORE,
+    { ...SMOKE, rate: 16, lift: 0.9, colors: [[0, 0.1, 0.09, 0.09, 0], [0.25, 0.14, 0.13, 0.13, 0.32], [1, 0.4, 0.4, 0.42, 0]] },
+    { sprite: 'soft', n: 250, rate: 34, life: [0.9, 2.2], size: [0.025, 0.06], power: [1.4, 3], dir: [[-0.45, 1, -0.45], [0.45, 1.6, 0.45]], box: [0.2, 0, 0.2], grav: [0, 0.5, 0], blend: ADD, turb: 5,
+      colors: [[0, 1, 0.85, 0.4, 1], [0.6, 1, 0.42, 0.08, 0.9], [1, 0.6, 0.1, 0, 0]] },
+  ] },
+  smoke: { h: 0, layers: [{ ...SMOKE, rate: 45, n: 700 }] },
+  sparks: { h: 0.1, light: { color: '#ffc25a', intensity: 4, range: 8, y: 0.3 }, layers: [
+    { sprite: 'streak', n: 900, rate: 170, life: [0.7, 1.6], size: [0.09, 0.17], power: [2.8, 6], dir: [[-0.6, 1, -0.6], [0.6, 1.7, 0.6]], box: [0.08, 0, 0.08], grav: [0, -8.5, 0], blend: ADD, stretch: [0.45, 1.6], bounce: 0.38,
+      colors: [[0, 1, 0.95, 0.7, 1], [0.5, 1, 0.62, 0.16, 1], [1, 0.8, 0.15, 0, 0]] },
+    { sprite: 'soft', n: 60, rate: 22, life: [0.1, 0.22], size: [0.25, 0.5], power: [0, 0.1], dir: [[0, 1, 0], [0, 1, 0]], box: [0.05, 0, 0.05], grav: [0, 0, 0], blend: ADD,
+      colors: [[0, 1, 0.8, 0.45, 0.7], [1, 1, 0.45, 0.1, 0]] },
+  ] },
+  rain: { h: 12, layers: [
+    { sprite: 'streak', n: 6000, rate: 3000, life: [0.7, 0.85], size: [0.45, 0.75], power: [13, 17], dir: [[0.04, -1, -0.02], [0.1, -1, 0.02]], box: [11, 0, 11], grav: [0, -3, 0], blend: MIX, stretch: [0.17, 1.4], floor: true,
+      colors: [[0, 0.72, 0.82, 0.95, 0], [0.12, 0.8, 0.88, 1, 0.8], [1, 0.72, 0.82, 0.95, 0.6]] },
+    { sprite: 'soft', n: 1500, rate: 700, life: [0.12, 0.26], size: [0.015, 0.04], power: [0.7, 1.8], dir: [[-0.7, 1, -0.7], [0.7, 1.4, 0.7]], box: [11, 0, 11], grav: [0, -10, 0], blend: MIX, ground: true,
+      colors: [[0, 0.82, 0.9, 1, 0.75], [1, 0.75, 0.85, 1, 0]] },
+  ] },
+  snow: { h: 9, layers: [
+    { sprite: 'flake', n: 5000, rate: 650, life: [7, 10], size: [0.04, 0.12], power: [0.35, 0.85], dir: [[-0.15, -1, -0.15], [0.25, -1, 0.15]], box: [12, 0, 12], grav: [0.04, -0.14, 0], blend: MIX, spin: 1.4, turb: 0.55, floor: true,
+      colors: [[0, 1, 1, 1, 0], [0.08, 1, 1, 1, 0.95], [0.9, 0.9, 0.94, 1, 0.85], [1, 0.9, 0.94, 1, 0]] },
+  ] },
+  dust: { h: 2, layers: [
+    { sprite: 'soft', n: 900, rate: 110, life: [5, 8], size: [0.012, 0.04], power: [0.02, 0.12], dir: [[-1, -0.3, -1], [1, 0.5, 1]], box: [6, 2, 6], grav: [0, 0, 0], blend: ADD, turb: 0.12,
+      colors: [[0, 1, 0.9, 0.7, 0], [0.3, 1, 0.9, 0.7, 0.7], [0.7, 1, 0.88, 0.65, 0.55], [1, 1, 0.85, 0.6, 0]] },
+  ] },
+  mist: { h: 0.8, layers: [
+    { sprite: 'puff', n: 350, rate: 26, life: [9, 13], size: [2.2, 3.6], power: [0.05, 0.2], dir: [[-1, 0, -0.4], [1, 0.02, 0.4]], box: [10, 0.1, 10], grav: [0.03, 0, 0], blend: MIX, squash: 0.36,
+      colors: [[0, 0.75, 0.79, 0.84, 0], [0.3, 0.75, 0.79, 0.84, 0.17], [0.7, 0.75, 0.79, 0.84, 0.15], [1, 0.75, 0.79, 0.84, 0]] },
+  ] },
+};
+export const FX_TYPES = RECIPES;
+
+function makeLayer(name, cfg) {
+  const ps = new ParticleSystem(name, cfg.n, app.scene);
+  ps.particleTexture = sprite(cfg.sprite);
+  ps.blendMode = cfg.blend; ps.updateSpeed = 1 / 60;
+  cfg.colors.forEach(([at, ...c]) => ps.addColorGradient(at, new Color4(...c)));
+  (cfg.sizes || []).forEach(([at, f]) => ps.addSizeGradient(at, cfg.size[0] * f, cfg.size[1] * f));
+  if (!cfg.sizes) { ps.minSize = cfg.size[0]; ps.maxSize = cfg.size[1]; }
   ps.minLifeTime = cfg.life[0]; ps.maxLifeTime = cfg.life[1];
-  ps.emitRate = cfg.rate * opt.rate; ps.minEmitPower = cfg.power[0] * opt.speed; ps.maxEmitPower = cfg.power[1] * opt.speed;
-  ps.updateSpeed = 1 / 60; ps.gravity = new Vector3(...cfg.grav); ps.blendMode = cfg.blend;
-  if (cfg.grow) ps.addSizeGradient?.(0, cfg.size[0]), ps.addSizeGradient?.(1, cfg.size[1] * cfg.grow);
+  ps.gravity = new Vector3(...cfg.grav);
+  if (cfg.spin) { ps.minInitialRotation = -(cfg.rot ?? Math.PI); ps.maxInitialRotation = cfg.rot ?? Math.PI; ps.minAngularSpeed = -cfg.spin; ps.maxAngularSpeed = cfg.spin; }
+  if (cfg.squash) { ps.minScaleY = ps.maxScaleY = cfg.squash; }
+  if (cfg.stretch) { ps.billboardMode = ParticleSystem.BILLBOARDMODE_STRETCHED; ps.minScaleX = ps.maxScaleX = cfg.stretch[0]; ps.minScaleY = ps.maxScaleY = cfg.stretch[1]; }
+  if (cfg.turb || cfg.bounce !== undefined || cfg.floor) {
+    const update = ps.updateFunction;
+    ps.updateFunction = particles => {
+      update.call(ps, particles);
+      const dt = ps._scaledUpdateSpeed || ps.updateSpeed;
+      for (const p of particles) {
+        if (cfg.turb) {   // smooth swirl, so plumes curl instead of rising in straight lines
+          const q = p.position, t = p.age * 2.3;
+          p.direction.x += Math.sin(q.y * 2.1 + t + q.z * 1.3) * cfg.turb * dt;
+          p.direction.z += Math.cos(q.y * 1.7 - t + q.x * 1.1) * cfg.turb * dt;
+        }
+        if (cfg.bounce !== undefined && p.position.y < 0.02 && p.direction.y < 0) { p.position.y = 0.02; p.direction.y *= -cfg.bounce; p.direction.x *= 0.7; p.direction.z *= 0.7; }
+        if (cfg.floor && p.position.y < 0) p.age = p.lifeTime;
+      }
+    };
+  }
+  return ps;
+}
+
+function configure(node) {
+  const recipe = RECIPES[node.metadata.fx], { opt } = node.metadata;
+  node.__fx.layers.forEach(({ ps, cfg }) => {
+    ps.minEmitBox = new Vector3(-cfg.box[0] * opt.spread, -cfg.box[1], -cfg.box[2] * opt.spread);
+    ps.maxEmitBox = new Vector3(cfg.box[0] * opt.spread, cfg.box[1], cfg.box[2] * opt.spread);
+    ps.direction1 = new Vector3(...cfg.dir[0]); ps.direction2 = new Vector3(...cfg.dir[1]);
+    ps.emitRate = cfg.rate * opt.rate; ps.minEmitPower = cfg.power[0] * opt.speed; ps.maxEmitPower = cfg.power[1] * opt.speed;
+  });
+  return recipe;
+}
+
+function build(node) {
+  const recipe = RECIPES[node.metadata.fx], fx = node.__fx = { layers: [], light: null };
+  recipe.layers.forEach((cfg, i) => {
+    const ps = makeLayer(`${node.name} particles ${i + 1}`, cfg);
+    ps.emitter = cfg.ground || cfg.lift ? new Vector3() : node;
+    fx.layers.push({ ps, cfg });
+  });
+  if (recipe.light) {
+    const l = fx.light = new PointLight(node.name + ' glow', new Vector3(0, recipe.light.y, 0), app.scene);
+    l.parent = node; l.diffuse = Color3.FromHexString(recipe.light.color); l.specular = l.diffuse.clone(); l.range = recipe.light.range; l.metadata = { ui: true };
+  }
+  configure(node);
+  const follow = () => {
+    const at = node.getAbsolutePosition(), on = node.isEnabled();
+    fx.layers.forEach(({ ps, cfg }) => {
+      if (cfg.ground) ps.emitter.set(at.x, 0.03, at.z);
+      if (cfg.lift) ps.emitter.set(at.x, at.y + cfg.lift, at.z);
+      if (!on && ps.isStarted() && !fx.stopped) ps.stop();
+      if (on && fx.stopped && ps.isStarted() === false) ps.start();
+    });
+    fx.stopped = !on;
+    if (fx.light) {   // timeline time while playing/exporting, so renders are repeatable
+      const t = app.frame / app.fps + (app.playing || app.exporting ? 0 : performance.now() / 1000);
+      const flicker = 0.82 + 0.12 * Math.sin(t * 17.3) + 0.06 * Math.sin(t * 41.7 + 1.3);
+      fx.light.intensity = recipe.light.intensity * flicker * Math.min(2, node.metadata.opt.rate);
+      fx.light.setEnabled(on && app.scene.particlesEnabled);
+    }
+  };
+  let started = false;
+  const tickFx = () => {
+    follow();
+    if (started) return;
+    started = true;
+    fx.layers.forEach(({ ps, cfg }) => {   // warm up about one lifetime, so weather already fills the air
+      ps.preWarmStepOffset = Math.max(1, Math.ceil(cfg.life[1] * 60 / 150)); ps.preWarmCycles = Math.min(150, Math.ceil(cfg.life[1] * 60));
+      if (node.isEnabled()) ps.start();
+    });
+  };
+  const observer = app.scene.onBeforeRenderObservable.add(tickFx);
+  node.onDisposeObservable.add(() => disposeFx(node, observer));
 }
 
 export function createFx(type, { quiet } = {}) {
-  const cfg = FX_TYPES[type]; if (!cfg) fail('Unknown effect ' + type);
+  const recipe = RECIPES[type]; if (!recipe) fail('Unknown effect ' + type);
   const proxy = new TransformNode(uniqueName(type), app.scene);
-  const opt = { rate: 1, speed: 1, spread: 1 };
-  const ps = new ParticleSystem(proxy.name + ' particles', cfg.n, app.scene);
-  ps.emitter = proxy; configure(ps, cfg, opt); ps.preWarmCycles = type === 'rain' || type === 'snow' ? 60 : 0; ps.preWarmStepOffset = 1;
-  tag(proxy, 'particles', { fx: type, opt, ps, order: app.counter });
-  proxy.position.set(0, cfg.h, 0);
+  tag(proxy, 'particles', { fx: type, opt: { rate: 1, speed: 1, spread: 1 }, order: app.counter });
+  proxy.position.set(0, recipe.h, 0);
+  build(proxy);
+  proxy.metadata.ps = proxy.__fx.layers[0].ps;
   const h = MeshBuilder.CreateSphere('pick', { diameter: 0.25, segments: 6 }, app.scene);
   h.parent = proxy; h.renderingGroupId = 1; h.metadata = { ui: true, pickHandle: true };
   const m = new StandardMaterial('fxPick', app.scene); m.emissiveColor = Color3.FromHexString('#ffd060'); m.disableLighting = true; m.wireframe = true; h.material = m;
-  ps.start(); emitHierarchy(); if (!quiet) select(proxy); return proxy;
+  emitHierarchy();
+  if (!quiet) { select(proxy); if (!app.editFx) setEditorVfx(true); }   // a new effect should be visible
+  return proxy;
 }
-export function updateFx(proxy) { const { ps, opt, fx } = proxy.metadata; configure(ps, FX_TYPES[fx], opt); }
-export function disposeFx(proxy) { proxy.metadata.ps?.dispose(); }
+export function updateFx(proxy) { configure(proxy); }
+export function disposeFx(proxy, observer) {
+  const fx = proxy.__fx; if (!fx) return;
+  if (observer) app.scene.onBeforeRenderObservable.remove(observer);
+  fx.layers.forEach(({ ps }) => ps.dispose(false));   // false: keep the shared sprite textures
+  fx.light?.dispose(); proxy.__fx = null;
+}

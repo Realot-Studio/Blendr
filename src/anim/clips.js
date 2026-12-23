@@ -26,13 +26,15 @@ export function applyClip(root, name, at = Math.round(app.frame), { loops = 1 } 
 export const deleteClip = n => { delete lib[n]; bus.emit('clips'); };
 
 /** Procedural walk for the auto-rigged default character (bones: Left/Right Arm, Left/Right Leg, Hips). */
-export function walkCycle(root, { start = Math.round(app.frame), steps = 4, stepFrames = 12, swing = 0.7, bob = 0.04 } = {}) {
+export function walkCycle(root, { start = Math.round(app.frame), steps = 4, stepFrames = 12, swing = 0.7, bob = 0.04, returnToNeutral = true, blend = 8 } = {}) {
   const get = n => descendants(root).find(x => x.name === n && x.metadata.kind === 'bone'); const L = get('Left Leg Bone'), R = get('Right Leg Bone'), AL = get('Left Arm Bone'), AR = get('Right Arm Bone'), H = get('Hips');
   if (!L || !R || !AL || !AR) fail('Auto-rig the character first (Rig ▸ Auto-rig character)');
   for (let i = 0; i <= steps; i++) { const f = start + i * stepFrames, s = i % 2 ? -1 : 1;
     addKey(L.metadata.id, '', 'rotation.x', f, swing * s); addKey(R.metadata.id, '', 'rotation.x', f, -swing * s);
     addKey(AL.metadata.id, '', 'rotation.x', f, -swing * 0.8 * s); addKey(AR.metadata.id, '', 'rotation.x', f, swing * 0.8 * s);
     if (H) addKey(H.metadata.id, '', 'position.y', f, H.metadata.rest.p[1] + (i % 2 ? 0 : bob)); }
+  if (returnToNeutral) { const f = start + steps * stepFrames + blend; // ease limbs back to the rest pose so the cycle never ends mid-stride
+    for (const b of [L, R, AL, AR]) addKey(b.metadata.id, '', 'rotation.x', f, 0); if (H) addKey(H.metadata.id, '', 'position.y', f, H.metadata.rest.p[1]); }
   status('Walk cycle keyed');
 }
 /** Bake Babylon-imported glTF clip into editor tracks: sampled per frame for every animated node. */

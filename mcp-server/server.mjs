@@ -20,6 +20,7 @@ const EXPORT_DIR = path.join(os.tmpdir(), 'blendr-studio-mcp-exports');
 await mkdir(EXPORT_DIR, { recursive: true });
 
 const clients = new Map();             // clientId -> {res, connectedAt, heartbeat}
+const replay = new Map();
 const pending = new Map();             // commandId -> resolve/reject timer
 const exportedFiles = new Map();       // exportId -> {path,name,mime,size,createdAt}
 const safeName = s => String(s || 'export.bin').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100) || 'export.bin';
@@ -60,15 +61,16 @@ function chooseClient(requestedId) {
   return live[0]?.[0] || null;
 }
 function waitForEditor(command, timeoutMs = 60 * 60 * 1000) {
-  const clientId = chooseClient(command.clientId);
+  const clientId = chooseClient(command.clientId) || liveClients()[0]?.[0];
   if (!clientId) throw new Error('No Blendr Studio editor is connected. Open the editor, then connect it to this server in the MCP tab.');
   const id = crypto.randomUUID();
   const client = clients.get(clientId);
   if (!client || client.res.destroyed) throw new Error('The connected editor was closed.');
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => { pending.delete(id); reject(new Error('The editor did not respond before the 1-hour tool timeout.')); }, timeoutMs);
-    pending.set(id, { resolve, reject, timer, clientId });
-    sse(client.res, 'command', { id, name: command.name, arguments: command.arguments || {} });
+    const payload = { id, name: command.name, arguments: command.arguments || {} };
+    pending.set(id, { resolve, reject, timer, clientId, payload });
+    sse(client.res, 'command', payload);
   });
 }
 function rpcError(id, code, message) { return { jsonrpc: '2.0', id: id ?? null, error: { code, message } }; }
@@ -145,19 +147,27 @@ async function handleRPC(req, res, url) {
       responses.push({ jsonrpc: '2.0', id, result: {
         protocolVersion: message.params?.protocolVersion || '2025-03-26',
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'blendr-studio-mcp', version: '1.3.0' },
-        instructions: 'These tools control the live Blendr Studio editor connected to this server. To discover every mounted control—including hidden workspace tabs, inspector fields, toolbar buttons, menu actions, timeline and graph controls—call studio.get_ui_inventory and ui.list_controls. Use returned stable control IDs with ui.inspect_control, ui.set_control and ui.click_control; re-run the inventory after changing the selected object because inspector controls depend on object type. The graph has dedicated graph.list_curves, graph.evaluate_curve, graph.add_keyframe, graph.update_keyframe, graph.set_interpolation, graph.delete_keyframe and graph.delete_curve tools. Domain tools expose persistent engine operations even where no widget is mounted. For asset discovery, search Poly Haven HDRIs/models/PBR textures or Sketchfab downloadable models, then call library.preview_thumbnail with thumbnailUrl to return an actual image block for visual inspection before import. Use library.get_polyhaven_files / library.get_polyhaven_asset to compare formats and resolutions. Poly Haven models/HDRIs/textures are CC0; Sketchfab model-page imports try the connected API token first; any previously saved OAuth2 token is used only as a fallback. Creator-enabled downloadable access is still required. Build scenes with modeling, rigging, animation, lighting, film looks, sequencer, audio and render tools. Use render.storyboard / render.capture_frame to inspect visuals and render.export_video to export the movie.'
+        serverInfo: { name: 'blendr-studio-mcp', version: '1.5.1' },
+        instructions: 'These tools control the live Blendr Studio editor connected to this server. To discover every mounted control—including hidden workspace tabs, inspector fields, toolbar buttons, menu actions, timeline and graph controls—call studio.get_ui_inventory and ui.list_controls. Use returned stable control IDs with ui.inspect_control, ui.set_control and ui.click_control; re-run the inventory after changing the selected object because inspector controls depend on object type. The graph has dedicated graph.list_curves, graph.evaluate_curve, graph.add_keyframe, graph.update_keyframe, graph.set_interpolation, graph.delete_keyframe and graph.delete_curve tools. Domain tools expose persistent engine operations even where no widget is mounted. For asset discovery, search Poly Haven HDRIs/models/PBR textures or Sketchfab downloadable models, then call library.preview_thumbnail with thumbnailUrl to return an actual image block for visual inspection before import. Use library.get_polyhaven_files / library.get_polyhaven_asset to compare formats and resolutions. Poly Haven models/HDRIs/textures are CC0; Sketchfab model-page imports try the connected API token first; any previously saved OAuth2 token is used only as a fallback. Creator-enabled downloadable access is still required. Build scenes with modeling, rigging, animation, lighting, film looks, sequencer, audio and render tools. Use render.storyboard / render.capture_frame to inspect visuals. Video exports are queued frame-exact jobs; poll render.export_status and download the finished file in the editor. A hosted video-URL generator and Send-to-Claude button are not included.'
       } });
       continue;
     }
     if (message.method === 'ping') { responses.push({ jsonrpc: '2.0', id, result: {} }); continue; }
     if (message.method === 'tools/list') { responses.push({ jsonrpc: '2.0', id, result: { tools: TOOLS } }); continue; }
     if (message.method === 'tools/call') {
-      const name = message.params?.name, args = message.params?.arguments || {};
+      const name = message.params?.name, rawArgs = message.params?.arguments || {};
+      const sessionKey = req.headers['mcp-session-id'] || 'initial-session';
+      const requestId = rawArgs.requestId || `${sessionKey}:${String(message.id)}`;
+      const args = { ...rawArgs, requestId };
       if (!TOOLS.some(t => t.name === name)) { responses.push({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: `Unknown tool: ${name}` }], isError: true } }); continue; }
       try {
         const serverValue = await executeServerTool(name, args);
-        const value = serverValue !== null ? serverValue : await waitForEditor({ name, arguments: args, clientId: args.clientId });
+        let call = args.requestId && replay.get(args.requestId); // a re-delivered call reuses the first run
+        if (!call) {
+          call = serverValue !== null ? Promise.resolve(serverValue) : waitForEditor({ name, arguments: args, clientId: args.clientId });
+          if (args.requestId) { replay.set(args.requestId, call); call.catch(() => replay.delete(args.requestId)); if (replay.size > 100) replay.delete(replay.keys().next().value); }
+        }
+        const value = await call;
         responses.push({ jsonrpc: '2.0', id, result: await mcpResult(value) });
       } catch (error) {
         responses.push({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: String(error?.message || error) }], isError: true } });
@@ -179,7 +189,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
   if (!authorized(req, url)) return json(res, 401, { error: 'Unauthorized. Set BLENDR_MCP_TOKEN and supply a Bearer token.' });
 
-  if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, { ok: true, name: 'Blendr Studio MCP', version: '1.3.0', endpoint: mcpUrl(), connectedEditors: liveClients().length, tools: TOOLS.length, auth: !!TOKEN });
+  if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, { ok: true, name: 'Blendr Studio MCP', version: '1.5.1', endpoint: mcpUrl(), connectedEditors: liveClients().length, tools: TOOLS.length, auth: !!TOKEN });
   if (req.method === 'GET' && url.pathname === '/manifest') return json(res, 200, { endpoint: mcpUrl(), tools: TOOLS });
 
   if (req.method === 'GET' && url.pathname === '/bridge/events') {
@@ -190,6 +200,13 @@ const server = http.createServer(async (req, res) => {
     const client = { res, connectedAt: Date.now(), heartbeat: null };
     clients.set(clientId, client);
     sse(res, 'ready', { clientId, tools: TOOLS.length });
+    // If a tab vanished while a tool was running, replay its command to this new editor connection.
+    for (const item of pending.values()) {
+      if (!clients.has(item.clientId) && item.payload) {
+        item.clientId = clientId;
+        sse(res, 'command', item.payload);
+      }
+    }
     client.heartbeat = setInterval(() => { if (res.destroyed || res.writableEnded) { clearInterval(client.heartbeat); clients.delete(clientId); } else res.write(': heartbeat\n\n'); }, 15000);
     res.on('close', () => { clearInterval(client.heartbeat); if (clients.get(clientId) === client) clients.delete(clientId); });
     return;

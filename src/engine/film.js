@@ -3,6 +3,7 @@
 import { DefaultRenderingPipeline, ImageProcessingConfiguration, SSAO2RenderingPipeline, Layer, RawTexture, Color4, Color3,
   DepthOfFieldEffectBlurLevel, Constants } from 'babylon';
 import { app, bus, DEFAULT_FILM } from '../core/app.js';
+import { syncVfx } from './vfx.js';
 
 export let pipeline, ssao;
 let barTop, barBottom, fadeLayer, ipConfig;
@@ -46,6 +47,9 @@ export function detachFilmCamera(cam) {
 /** Push app.film (keyable values) + fx toggles into the Babylon pipeline. Cheap: called every frame the values may have changed. */
 export function applyFilm() {
   if (!pipeline) return;
+  syncVfx();
+  const post = app.fx.post && !!(app.exporting || app.editFx);   // Edit Mode: effects off unless previewing
+  syncSSAO(post && !!app.fx.ssao);
   const f = app.film;
   // Babylon returns null here while post-processing is off, so keep the config from init.
   const ip = pipeline.imageProcessing || ipConfig;
@@ -57,14 +61,14 @@ export function applyFilm() {
   cc.globalSaturation = (f.sat - 1) * 100;
   cc.midtonesHue = f.warm >= 0 ? 38 : 212; cc.midtonesDensity = Math.abs(f.warm) * 55;
   cc.highlightsHue = f.warm >= 0 ? 42 : 205; cc.highlightsDensity = Math.abs(f.warm) * 25;
-  pipeline.bloomEnabled = app.fx.post && f.bloom > 0.002; pipeline.bloomWeight = f.bloom; pipeline.bloomThreshold = f.bloomThreshold;
-  pipeline.grainEnabled = app.fx.post && f.grain > 0.001; pipeline.grain.intensity = f.grain * 220;
-  pipeline.chromaticAberrationEnabled = app.fx.post && f.aber > 0.01; pipeline.chromaticAberration.aberrationAmount = f.aber * 30;
-  pipeline.depthOfFieldEnabled = app.fx.post && app.fx.dof;
-  if (app.fx.post && app.fx.dof) { const d = pipeline.depthOfField; d.focusDistance = Math.max(0.1, f.dofFocus) * 1000; d.fStop = Math.max(0.7, f.dofFStop); d.focalLength = Math.max(10, f.dofFocal); }
-  ip.toneMappingEnabled = app.fx.post;
-  ip.colorCurvesEnabled = app.fx.post;
-  pipeline.imageProcessingEnabled = app.fx.post;
+  pipeline.bloomEnabled = post && f.bloom > 0.002; pipeline.bloomWeight = f.bloom; pipeline.bloomThreshold = f.bloomThreshold;
+  pipeline.grainEnabled = post && f.grain > 0.001; pipeline.grain.intensity = f.grain * 220;
+  pipeline.chromaticAberrationEnabled = post && f.aber > 0.01; pipeline.chromaticAberration.aberrationAmount = f.aber * 30;
+  pipeline.depthOfFieldEnabled = post && app.fx.dof;
+  if (post && app.fx.dof) { const d = pipeline.depthOfField; d.focusDistance = Math.max(0.1, f.dofFocus) * 1000; d.fStop = Math.max(0.7, f.dofFStop); d.focalLength = Math.max(10, f.dofFocal); }
+  ip.toneMappingEnabled = post;
+  ip.colorCurvesEnabled = post;
+  pipeline.imageProcessingEnabled = post;
   // letterbox bars + fade layers
   const b = Math.min(0.45, Math.max(0, f.bars));
   [barTop, barBottom].forEach(l => { l.isEnabled = b > 0.001; });
@@ -74,6 +78,11 @@ export function applyFilm() {
   fadeLayer.isEnabled = fd > 0.001; fadeLayer.color = new Color4(1, 1, 1, fd);
 }
 
+let ssaoLive = false;
+function syncSSAO(want) {
+  if (!ssao || want === ssaoLive) return; ssaoLive = want; const m = app.scene.postProcessRenderPipelineManager;
+  cameras.forEach(c => { try { want ? m.attachCamerasToRenderPipeline('ssao', c) : m.detachCamerasFromRenderPipeline('ssao', c); } catch (e) { console.warn('SSAO', e); } });
+}
 export function setSSAO(on) {
   app.fx.ssao = on;
   const scene = app.scene;
@@ -82,9 +91,7 @@ export function setSSAO(on) {
     ssao.radius = 2.2; ssao.totalStrength = 1.1; ssao.expensiveBlur = true; ssao.samples = 16; ssao.maxZ = 150;
   }
   if (!ssao) return;
-  cameras.forEach(c => {
-    try { on ? scene.postProcessRenderPipelineManager.attachCamerasToRenderPipeline('ssao', c) : scene.postProcessRenderPipelineManager.detachCamerasFromRenderPipeline('ssao', c); } catch (e) { console.warn('ssao', e); }
-  });
+  syncSSAO(on);   // attach only on a real change (re-attaching logs Babylon 'reuse a post process' errors)
   bus.emit('fx'); bus.emit('film');
 }
 export function setPost(on) { app.fx.post = on; applyFilm(); }

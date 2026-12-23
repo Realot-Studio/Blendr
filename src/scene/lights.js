@@ -19,6 +19,9 @@ export function createLight(type = 'point', { name, position, target, color = '#
   else { light = new PointLight(proxy.name + ' light', Vector3.Zero(), scene); light.intensity = intensity ?? 40; light.range = 60; }
   light.diffuse = Color3.FromHexString(color); light.specular = Color3.FromHexString(color);
   light.parent = proxy;
+  // Babylon's LightGizmo writes the WORLD direction back into parented lights, so the parent's rotation is applied
+  // twice and the light no longer points where the node is aimed. Aim only through the node: keep local -Z fixed.
+  if (type !== 'point') { const forward = new Vector3(0, 0, -1); Object.defineProperty(light, 'direction', { configurable: true, get: () => forward, set: () => {} }); }
   light.metadata = { ui: true };
   tag(proxy, 'light', { lightType: type, light, order: app.counter });
   proxy.metadata.onDelete = () => destroyLight(proxy);
@@ -52,14 +55,15 @@ export const LIGHTING_PRESETS = {
   noir:        { top: '#050507', bottom: '#15151a', sun: ['#ffffff', 4.2, [-7, 9, 3]],   amb: 0.08, film: { exposure: 0.9, warm: 0, sat: 0, contrast: 1.5, vig: 0.6, grain: 0.04 }, fog: ['#0b0b0d', 10, 55], ground: '#222226' },
   studio:      { top: '#20232a', bottom: '#3a3e48', sun: ['#ffffff', 2.8, [5, 9, 6]],    amb: 0.6,  film: { exposure: 1.0, warm: 0, sat: 1, contrast: 1.1, vig: 0.2 }, fog: null, ground: '#2d3038' },
 };
-export function applyLighting(name) {
+export function applyLighting(name, { keepHdr = true, keepFog = true } = {}) {
   const p = LIGHTING_PRESETS[name]; if (!p) fail('Unknown lighting preset. Use: ' + Object.keys(LIGHTING_PRESETS).join(', '));
   let sun = sunNode(); if (!sun) sun = createLight('sun', { quiet: true });
   const l = sun.metadata.light;
   l.diffuse = Color3.FromHexString(p.sun[0]); l.specular = l.diffuse.clone(); l.intensity = p.sun[1];
   sun.position.copyFromFloats(...p.sun[2]); aim(sun, new Vector3(0, 0.5, 0));
-  world.skyTop = p.top; world.skyBottom = p.bottom; world.ambient = p.amb; world.hdr = false;
-  world.fog = p.fog ? { color: p.fog[0], near: p.fog[1], far: p.fog[2] } : null;
+  const hadHdr = !!world.hdr, hadFog = world.fog; // looks must not wipe a loaded HDRI or the fog
+  if (!(keepHdr && hadHdr)) { world.skyTop = p.top; world.skyBottom = p.bottom; world.ambient = p.amb; world.hdr = false; }
+  world.fog = keepFog && hadFog ? hadFog : (p.fog ? { color: p.fog[0], near: p.fog[1], far: p.fog[2] } : null);
   Object.assign(app.film, { grain: 0.008 }, p.film);
   const g = byId(app.groundId)?.material; if (g) g.albedoColor = Color3.FromHexString(p.ground);
   applyWorld(); applyFilm(); bus.emit('film'); bus.emit('transform', sun);

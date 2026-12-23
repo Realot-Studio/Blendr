@@ -24,14 +24,17 @@ export const app = {
   activeCam: null,            // editor node (camera proxy) that renders in camera view / export
   film: { ...DEFAULT_FILM },  // keyable post-processing params, animated through Babylon Animations
   // Post-processing is opt-in. Users enable effects from Camera & FX when they want them.
-  fx: { post: true, dof: false, ssao: false },
+  fx: { post: true, dof: false, ssao: false, gi: false, giAmount: 1, giRadius: 4, godrays: false, godrayStrength: 0.6 },
+  editFx: true,               // show VFX in the editor viewport (export always renders them)
   performance: {
-    vertexRatio: 0.1,
+    vertexRatio: 0.75,
     shadows: false,
     lights: false,
     frustumCulling: true,
     cullingDistance: 80,
     rawMode: false,
+    fpsLimit: 30,
+    batterySaver: false,
   },
   hingePickBone: null,
   rigDrawing: false,

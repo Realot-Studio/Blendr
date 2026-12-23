@@ -11,6 +11,8 @@ export function enableShadows(light, { size = 2048 } = {}) {
   g.filteringQuality = ShadowGenerator.QUALITY_HIGH;
   g.bias = 0.0006; g.normalBias = 0.025; g.darkness = 0.0;
   g.transparencyShadow = true;
+  // soft, realistic penumbra: sharp where objects touch, softer further away
+  if (app.engine.webGLVersion >= 2 && light.getClassName() !== 'PointLight') { g.useContactHardeningShadow = true; g.contactHardeningLightSizeUVRatio = 0.035; }
   light.shadowEnabled = true;
   if ('autoUpdateExtends' in light) { light.autoUpdateExtends = true; light.autoCalcShadowZBounds = true; }
   app.scene.meshes.forEach(m => { if (m.metadata?.ed || m.metadata?.castsShadow) addCaster(g, m); });

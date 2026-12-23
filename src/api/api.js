@@ -17,7 +17,8 @@ import { setCameraView } from '../engine/camview.js';
 import { applyExpression, keyExpression } from '../expressions/expressions.js';
 import * as Face from '../face/face.js';
 import * as Wd from '../clothes/outfit.js';
-import { renderStill, renderPNGSequence, renderVideo } from '../render/render.js';
+import { renderStill, renderPNGSequence } from '../render/render.js';
+import { requestVideo as renderVideo, exportStatus as renderStatus, listRecoverableExports as recoverableExports, resumeExport as resumeRender, discardExportCheckpoint as discardRenderCheckpoint } from '../render/export.js';
 import { saveProject, serializeProject, exportProjectBlob } from '../project/project.js';
 import { projectUVs, transformUVs, getUVInfo } from '../scene/uv.js';
 import { subdivideMesh, recalculateNormals, setShading, mirrorMesh, applyMeshTransforms, meshSummary } from '../scene/modeling.js';
@@ -27,7 +28,7 @@ import { assets, addAsset } from '../scene/assets.js';
 import { createArmature, allBones } from '../rig/rig.js';
 import { addOverlay, overlays } from '../sequencer/sequencer.js';
 import { addAudioFile, audioClips } from '../audio/audio.js';
-import { renderPNGSequenceBlob, renderVideoBlob, captureFrameDataURL, captureStoryboardDataURL } from '../render/render.js';
+import { renderPNGSequenceBlob, captureFrameDataURL, captureStoryboardDataURL } from '../render/render.js';
 
 const resolve = n => (typeof n === 'string' ? (byId(n) || allEditorNodes().find(x => x.name === n)) : n);
 export const Blendr = {
@@ -50,7 +51,7 @@ export const Blendr = {
   rig: { create: o => createArmature(o?.name), auto: n => autoRigCharacter(resolve(n) || app.selected), bones: () => allBones().map(n => ({ id: n.metadata.id, name: n.name })) },
   sequencer: { addOverlay: (assetId, start, frames) => addOverlay(assetId, start, frames), overlays: () => overlays.map(c => ({ ...c })) },
   audio: { add: file => addAudioFile(file), clips: () => audioClips.map(({ buffer, peaks, ...c }) => c) },
-  render: { still: renderStill, frames: renderPNGSequence, video: renderVideo, frameImage: captureFrameDataURL, storyboard: captureStoryboardDataURL, framesBlob: renderPNGSequenceBlob, videoBlob: renderVideoBlob }, project: { save: saveProject, json: serializeProject, archive: exportProjectBlob },
+  render: { still: renderStill, frames: renderPNGSequence, video: renderVideo, status: renderStatus, recoverable: recoverableExports, resume: resumeRender, discardCheckpoint: discardRenderCheckpoint, frameImage: captureFrameDataURL, storyboard: captureStoryboardDataURL, framesBlob: renderPNGSequenceBlob }, project: { save: saveProject, json: serializeProject, archive: exportProjectBlob },
 };
 window.Blendr = Blendr;
 export async function runScript(code) { const AsyncFn = Object.getPrototypeOf(async function () {}).constructor; return await new AsyncFn('Blendr', code)(Blendr); }

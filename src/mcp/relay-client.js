@@ -69,7 +69,7 @@ export function connectRelay({ baseURL, secret, dispatch, tools = [], instructio
     chain = chain.then(async () => {
       if (m.method !== 'tools/call') return reply({ t: 'err', id: m.id, error: `The editor does not handle ${m.method}` });
       let result;
-      try { result = toMcpResult(await dispatch(m.params && m.params.name, (m.params && m.params.arguments) || {}), { download }); }
+      try { const args = { ...((m.params && m.params.arguments) || {}), requestId: `${name}:${String(m.id)}` }; result = toMcpResult(await dispatch(m.params && m.params.name, args), { download }); }
       catch (e) { result = { isError: true, content: [text((e && e.message) || e)] }; }
       reply({ t: 'res', id: m.id, result });
     }).catch(() => {});

@@ -30,7 +30,7 @@ async function setVertexQuality(ratio) {
         if (!resolved) { resolved = true; resolve(); }
       };
       const timeout = setTimeout(finish, 5000);
-      try { mesh.simplify([{ quality: Math.max(0.05, Math.min(1, ratio)), distance: 0.01 }], false, undefined, finish); }
+      try { mesh.simplify([{ quality: Math.max(0.05, Math.min(1, ratio)), distance: Math.max(25, (app.performance.cullingDistance || 80) * 0.35) }], false, undefined, finish); }
       catch (error) { clearTimeout(timeout); console.warn('mesh simplification', mesh.name, error); finish(); }
     });
   }
@@ -63,9 +63,11 @@ export async function applyPerformanceSettings({ final = false } = {}) {
     frustumCulling: true,
     cullingDistance: 800,
     rawMode: false,
+    fpsLimit: app.performance.fpsLimit || 30,
+    batterySaver: false,
   } : app.performance;
 
-  app.scene.shadowsEnabled = s.shadows;
+  app.scene.shadowsEnabled = s.batterySaver ? false : (s.shadows || (!final && app.editFx));
   app.scene.skipFrustumClipping = !s.frustumCulling;
   app.editorCam.maxZ = s.cullingDistance;
   const activeCamera = app.activeCam?.metadata?.camera;
@@ -80,10 +82,16 @@ export async function applyPerformanceSettings({ final = false } = {}) {
   }
   app.scene.lights.forEach(light => {
     if (light.metadata?.ui) return;
-    light.setEnabled(s.lights);
+    light.setEnabled(s.batterySaver ? false : s.lights);
   });
   setRawMode(s.rawMode);
   await setVertexQuality(s.vertexRatio);
+  bus.emit('performance');
+}
+
+/** "VFX in editor" also shows shadows, without rebuilding the low-poly meshes. */
+export function syncEditorShadows() {
+  app.scene.shadowsEnabled = app.performance.batterySaver ? false : (app.performance.shadows || app.editFx);
   bus.emit('performance');
 }
 

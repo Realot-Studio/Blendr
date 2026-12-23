@@ -18,7 +18,7 @@ import { makeMaterial, ensurePBR, assignImage, clearSlot } from '../scene/materi
 import { generateProceduralTexture } from '../scene/procedural-textures.js';
 import { projectUVs, transformUVs, getUVInfo } from '../scene/uv.js';
 import { subdivideMesh, recalculateNormals, setShading, mirrorMesh, applyMeshTransforms, meshSummary } from '../scene/modeling.js';
-import { assets, addAsset } from '../scene/assets.js';
+import { assets, addAsset, removeAsset } from '../scene/assets.js';
 import { createArmature, allBones, isBone } from '../rig/rig.js';
 import { autoRigCharacter } from '../scene/character.js';
 import { applyExpression, keyExpression, keyAllMorphs, library as expressionLibrary, morphMeshes, targetsOf, saveExpression, deleteExpression, resetMorphs } from '../expressions/expressions.js';
@@ -29,7 +29,8 @@ import { addTitle, addCaption } from '../scene/titles.js';
 import { addOverlay, overlays } from '../sequencer/sequencer.js';
 import { addAudioFile, audioClips, removeAudio, splitAudio, duplicateAudio, clipEnd } from '../audio/audio.js';
 import { serializeProject, exportProjectBlob } from '../project/project.js';
-import { renderPNGSequenceBlob, renderVideoBlob, captureFrameDataURL, captureStoryboardDataURL } from '../render/render.js';
+import { requestVideo, exportStatus, cancelExport, resumeExport, listRecoverableExports, discardExportCheckpoint, summarize as exportSummary, PRESETS as EXPORT_PRESETS } from '../render/export.js';
+import { renderPNGSequenceBlob, captureFrameDataURL, captureStoryboardDataURL } from '../render/render.js';
 import { Color3, Vector3 } from 'babylon';
 import { world, setSky, setFog, clearHDR, toggleGrid } from '../engine/environment.js';
 import { applyGrade, setSSAO, setDOF, resetFilm, applyFilm } from '../engine/film.js';
@@ -46,6 +47,7 @@ import { setPivotMode, setCustomPivot, setCursorPosition, cursorToSelection } fr
 import { connectRelay, newSecret, SECRET_RE } from './relay-client.js';
 import { getSetting, putSetting, deleteSetting } from '../project/storage.js';
 import { listScenes, activeScene, createScene, duplicateScene, deleteScene, openScene, renameScene } from '../project/scenes.js';
+import { setVfxOptions, setEditorVfx } from '../engine/vfx.js';
 import { applyPerformanceSettings, performanceSettings } from '../engine/performance.js';
 
 let source = null, active = false, connected = false, baseURL = '', authToken = '', clientId = '';
@@ -68,30 +70,138 @@ const decodeBase64 = s => Uint8Array.from(atob(String(s).replace(/^data:[^,]+,/,
 
 const wdFor = id => { const node = id ? nodeOf(id, false) : app.selected; if (!node) throw new Error(id ? 'Object not found.' : 'Select a character or give an id.'); return node; };
 const faceFor = (id, create) => { const node = id ? nodeOf(id, false) : app.selected; if (!node) throw new Error(id ? 'Object not found.' : 'Select a character or give an id.'); let f = Face.faceOf(node); if (!f && create) f = Face.attachFace(node, { preset: typeof create === 'string' ? create : 'smile' }); if (!f) throw new Error('This object has no face yet. Call face.apply with a preset to add one.'); return f; };
+/** Keep numeric paths numeric: "14" -> 14, and reject non-numbers on numeric paths (never save a string key on a number). */
+function fixValue(base, path, value) {
+  let cur; try { cur = getValue(base, path); } catch { cur = undefined; }
+  if (typeof cur === 'number') {
+    if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value);
+    if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`“${path}” is a numeric property; got ${JSON.stringify(value)}. Send a number.`);
+  }
+  return value;
+}
+const stateObjects = a => {
+  const all = allEditorNodes(), kinds = {}; all.forEach(n => { const k = kindOf(n); kinds[k] = (kinds[k] || 0) + 1; });
+  const detail = a.detail || 'summary';
+  if (detail === 'summary' && !a.kind && !a.nameContains && a.offset == null) return { kinds, objects: all.filter(n => ['camera', 'light', 'character'].includes(kindOf(n)) || n.metadata?.isDefaultCharacter).slice(0, 40).map(n => ({ id: n.metadata?.id, name: n.name, kind: kindOf(n) })), note: 'Summary only. Pass detail:"full" with kind / nameContains / offset / limit to page through objects.' };
+  let list = all; if (a.kind) list = list.filter(n => kindOf(n) === a.kind); if (a.nameContains) list = list.filter(n => n.name.toLowerCase().includes(String(a.nameContains).toLowerCase()));
+  const off = a.offset || 0, lim = Math.min(200, a.limit || 50); return { kinds, total: list.length, offset: off, objects: list.slice(off, off + lim).map(nodeInfo), hasMore: off + lim < list.length };
+};
+let asT = null; const queueAutosave = () => { clearTimeout(asT); asT = setTimeout(() => { import('../project/scenes.js').then(m => m.autosave()).catch(() => {}); }, 1500); };
+const bounds = n => { n.computeWorldMatrix(true); let lo = null, hi = null; [n, ...n.getChildMeshes(false)].forEach(m => { if (!m.getTotalVertices?.()) return; m.computeWorldMatrix(true); const b = m.getBoundingInfo().boundingBox; lo = lo ? { x: Math.min(lo.x, b.minimumWorld.x), y: Math.min(lo.y, b.minimumWorld.y), z: Math.min(lo.z, b.minimumWorld.z) } : { ...b.minimumWorld }; hi = hi ? { x: Math.max(hi.x, b.maximumWorld.x), y: Math.max(hi.y, b.maximumWorld.y), z: Math.max(hi.z, b.maximumWorld.z) } : { ...b.maximumWorld }; }); return lo && { lo, hi }; };
+const sizeMeters = n => { const b = bounds(n); return b ? [+(b.hi.x - b.lo.x).toFixed(3), +(b.hi.y - b.lo.y).toFixed(3), +(b.hi.z - b.lo.z).toFixed(3)] : null; };
+function fitHeight(n, h) { const b = bounds(n); if (!b) return; const cur = b.hi.y - b.lo.y; if (cur <= 0) return; const k = h / cur, y0 = b.lo.y; n.scaling.scaleInPlace(k); n.computeWorldMatrix(true); const b2 = bounds(n); n.position.y += y0 - b2.lo.y; } // keeps the model standing on the same ground level
+const journal = []; const doneById = new Map(); const startedById = new Map(); const inFlightById = new Map();
+const REQUEST_CACHE_KEY = 'mcpRequestCache';
+let requestCacheReady = null;
+async function ensureRequestCache() {
+  if (!requestCacheReady) requestCacheReady = getSetting(REQUEST_CACHE_KEY).then(items => {
+    for (const [id, value] of items || []) {
+      // Read the old [requestId, result] format as well as the newer durable state entries.
+      if (value && value.__mcpState === 'running') startedById.set(id, { state: 'interrupted', startedAt: value.startedAt });
+      else if (value && value.__mcpState === 'failed') startedById.set(id, { state: 'failed', message: value.message });
+      else if (value && value.__mcpState === 'no-replay') startedById.set(id, { state: 'completed', message: value.message });
+      else doneById.set(id, value?.__mcpState === 'done' ? value.value : value);
+    }
+  }).catch(error => console.warn('MCP idempotency cache restore', error));
+  await requestCacheReady;
+}
+async function persistRequestCache() {
+  const completed = [...doneById.entries()].map(([id, value]) => [id, { __mcpState: 'done', value }]);
+  const started = [...startedById.entries()].map(([id, value]) => [id, value.state === 'completed'
+    ? { __mcpState: 'no-replay', message: value.message }
+    : value.state === 'failed' ? { __mcpState: 'failed', message: value.message }
+    : { __mcpState: 'running', startedAt: value.startedAt || Date.now() }]);
+  try { await putSetting(REQUEST_CACHE_KEY, [...completed, ...started].slice(-80)); }
+  catch (error) { console.warn('MCP idempotency cache save', error); }
+}
+const cacheableResult = r => {
+  if (r?.__blob || r?.__imageDataUrl || r?.__imageFile || r?.__file) return false;
+  try { return JSON.stringify(r).length <= 256000; } catch { return false; }
+};
+const note = (name, a, r) => { journal.push({ t: Date.now(), tool: name, id: a?.id || null, requestId: a?.requestId || null, created: r && r.id ? { id: r.id, name: r.name } : null }); if (journal.length > 80) journal.shift(); };
 export async function dispatchMcpTool(name, a = {}) {
+  const requestId = a?.requestId;
+  if (requestId) {
+    await ensureRequestCache();
+    if (doneById.has(requestId)) return doneById.get(requestId);
+    if (inFlightById.has(requestId)) return inFlightById.get(requestId);
+    const previous = startedById.get(requestId);
+    if (previous) return { requestId, status: previous.state === 'completed' ? 'already_executed' : 'interrupted_or_failed',
+      message: previous.message || 'This request ID was already started. It was not repeated to avoid duplicate scene changes. Inspect studio.get_journal / studio.get_state, then retry only with a new requestId if needed.' };
+    // Persist the intent before any side effect. If the editor reloads after a mutation
+    // but before its reply is cached, the same request ID is not allowed to duplicate it.
+    startedById.set(requestId, { state: 'running', startedAt: Date.now() });
+    await persistRequestCache();
+    const operation = (async () => {
+      try {
+        const result = await executeMcpTool(name, a);
+        if (cacheableResult(result)) {
+          doneById.set(requestId, result); if (doneById.size > 80) doneById.delete(doneById.keys().next().value);
+          startedById.delete(requestId);
+        } else startedById.set(requestId, { state: 'completed', message: 'The operation completed, but its result contains a non-replayable file or image. Do not repeat it with this request ID.' });
+        await persistRequestCache();
+        return result;
+      } catch (error) {
+        startedById.set(requestId, { state: 'failed', message: `The previous attempt failed (${error?.message || error}). The request was not automatically repeated.` });
+        await persistRequestCache();
+        throw error;
+      }
+    })();
+    inFlightById.set(requestId, operation);
+    try { return await operation; }
+    finally { inFlightById.delete(requestId); }
+  }
+  return executeMcpTool(name, a);
+}
+async function executeMcpTool(name, a = {}) {
+  const snapshot = /^library\.import_/.test(name) ? serializeProject() : null;
+  const beforeAssets = snapshot ? new Set(assets.keys()) : null;
+  let r;
+  try {
+    r = await dispatchInner(name, a);
+    if (/^library\.import_/.test(name) && r && typeof r === 'object') {
+      const t = r.id ? nodeOf(r.id, false) : r.selected?.id ? nodeOf(r.selected.id, false) : app.selected;
+      if (t) { if (a.height > 0) fitHeight(t, Number(a.height)); r.size = sizeMeters(t); r.heightMeters = r.size?.[1]; }
+    }
+  } catch (error) {
+    if (snapshot) {
+      try { await restoreProject(snapshot, { keepAssets: true }); for (const id of [...assets.keys()]) if (!beforeAssets.has(id)) removeAsset(id); }
+      catch (rollbackError) { console.error('Import rollback failed', rollbackError); }
+    }
+    throw error;
+  }
+  note(name, a, r);
+  if (!/\.(get|list|preview|status|find|evaluate|inventory|inspect)|capture|storyboard|export|get_/.test(name)) queueAutosave();
+  return r;
+}
+async function dispatchInner(name, a = {}) {
+  const { movieTools } = await import('../movie/tools.js');
+  if (movieTools[name]) return movieTools[name](a);
   const n = nodeOf(a.id || a.meshId || a.targetId || a.characterId);
   switch (name) {
+    case 'studio.get_journal': return { recent: journal.slice(-(a.limit || 30)), note: 'Latest completed tool calls and created objects. Reusing a requestId replays a completed result; an uncertain request is not repeated automatically, to avoid duplicate scene changes.' };
     case 'studio.get_ui_inventory': await new Promise(resolve => requestAnimationFrame(() => resolve())); return uiInventory();
-    case 'studio.get_state': return { project: app.projectName, fps: app.fps, frame: app.frame, start: app.start, end: app.end, resolution: app.res, playing: app.playing, selected: app.selected ? nodeInfo(app.selected) : null, activeCamera: app.activeCam ? nodeInfo(app.activeCam) : null, objectCount: allEditorNodes().length, objects: allEditorNodes().map(nodeInfo), assetCount: assets.size, performance: performanceSettings() };
+    case 'studio.get_state': return { project: app.projectName, fps: app.fps, frame: app.frame, start: app.start, end: app.end, resolution: app.res, playing: app.playing, selected: app.selected ? nodeInfo(app.selected) : null, activeCamera: app.activeCam ? nodeInfo(app.activeCam) : null, objectCount: allEditorNodes().length, ...stateObjects(a), assetCount: assets.size, performance: performanceSettings() };
     case 'performance.get_settings': return performanceSettings();
     case 'performance.set_settings': {
-      const allowed = new Set(['vertexRatio','shadows','lights','frustumCulling','cullingDistance','rawMode']);
+      const allowed = new Set(['vertexRatio','shadows','lights','frustumCulling','cullingDistance','rawMode','fpsLimit','batterySaver']);
       for (const [key, value] of Object.entries(a)) {
         if (key === 'clientId') continue;
         if (!allowed.has(key)) throw new Error(`Unsupported performance setting: ${key}`);
-        if (['vertexRatio','cullingDistance'].includes(key)) {
+        if (['vertexRatio','cullingDistance','fpsLimit'].includes(key)) {
           const num = Number(value);
           if (!Number.isFinite(num)) throw new Error(`${key} must be numeric`);
           if (key === 'vertexRatio' && (num < 0.05 || num > 1)) throw new Error('vertexRatio must be between 0.05 and 1');
           if (key === 'cullingDistance' && (num < 10 || num > 800)) throw new Error('cullingDistance must be between 10 and 800');
+          if (key === 'fpsLimit' && (num < 5 || num > 120)) throw new Error('fpsLimit must be between 5 and 120');
           app.performance[key] = num;
         } else app.performance[key] = !!value;
       }
       await applyPerformanceSettings();
       return performanceSettings();
     }
-    case 'scene.list_objects': return allEditorNodes().filter(o => !a.kind || kindOf(o) === a.kind).map(nodeInfo);
-    case 'scene.find_objects': { const q = String(a.query || '').trim().toLowerCase(); return allEditorNodes().filter(o => (!a.kind || kindOf(o) === a.kind) && (!q || String(o.name || '').toLowerCase().includes(q) || kindOf(o).toLowerCase().includes(q))).map(nodeInfo); }
+    case 'scene.list_objects': { let list = allEditorNodes(); if (a.kind) list = list.filter(o => kindOf(o) === a.kind); if (a.nameContains) list = list.filter(o => o.name.toLowerCase().includes(String(a.nameContains).toLowerCase())); if (a.includeHidden === false) list = list.filter(o => o.isEnabled(false)); const offset = Math.max(0, Math.round(a.offset || 0)), limit = Math.min(200, Math.max(1, Math.round(a.limit || 50))); return { total: list.length, offset, objects: list.slice(offset, offset + limit).map(nodeInfo), hasMore: offset + limit < list.length }; }
+    case 'scene.find_objects': { const q = String(a.query || '').trim().toLowerCase(); const list = allEditorNodes().filter(o => (!a.kind || kindOf(o) === a.kind) && (!q || String(o.name || '').toLowerCase().includes(q) || kindOf(o).toLowerCase().includes(q))); const offset = Math.max(0, Math.round(a.offset || 0)), limit = Math.min(200, Math.max(1, Math.round(a.limit || 50))); return { total: list.length, offset, objects: list.slice(offset, offset + limit).map(nodeInfo), hasMore: offset + limit < list.length }; }
     case 'scene.add_object': {
       const o = { ...(a.options || {}), name: a.name || a.options?.name, position: a.position || a.options?.position, color: a.color || a.options?.color };
       if (a.type === 'light') return nodeInfo(Blendr.add('light', { ...o, type: a.options?.type || 'point' }));
@@ -127,6 +237,7 @@ export async function dispatchMcpTool(name, a = {}) {
     case 'scene.set_property': {
       const owner = a.id === 'film' ? 'film' : n?.metadata?.id; if (!owner) throw new Error('Object not found.');
       const base = resolveBase(owner, a.sub || ''); if (!base) throw new Error(`Could not resolve property base ${a.sub || '(object)'}`);
+      a = { ...a, value: fixValue(base, a.path, a.value) };
       if (a.frame != null) {
         if (typeof a.value === 'number' && Number.isFinite(a.value)) addKey(owner, a.sub || '', a.path, a.frame, a.value, a.interpolation || 'smooth');
         else addValueKey(owner, a.sub || '', a.path, a.frame, a.value);
@@ -139,7 +250,32 @@ export async function dispatchMcpTool(name, a = {}) {
     case 'model.mirror': { const m = mirrorMesh(n, a.axis || 'x', a.offset ?? 1.5); select(m); return nodeInfo(m); }
     case 'model.apply_transforms': return applyMeshTransforms(n);
     case 'model.mesh_info': return meshSummary(n);
-    case 'model.create_prop': { const p = addProp(a.type, { name: a.name, position: a.position, rotation_y: a.rotationY, scale: a.scale, ...(a.options || {}) }); return nodeInfo(p); }
+    case 'model.create_prop': { const p = addProp(a.type, { name: a.name, position: a.position, rotation_y: a.rotationY, scale: a.scale, color: a.color, roofColor: a.roofColor, trimColor: a.trimColor, accentColor: a.accentColor, style: a.style, ...(a.options || {}) }); return nodeInfo(p); }
+    case 'model.create_props': {
+      if (!Array.isArray(a.objects) || !a.objects.length || a.objects.length > 500) throw new Error('objects must contain 1 to 500 prop descriptions.');
+      const made = [];
+      try { for (const item of a.objects) { if (!item?.type) throw new Error('Every prop needs a type.'); const p = addProp(item.type, { name: item.name, position: item.position || [0,0,0], rotation_y: item.rotationY, scale: item.scale, color: item.color, roofColor: item.roofColor, trimColor: item.trimColor, accentColor: item.accentColor, style: item.style, ...(item.options || {}) }); made.push(p); } }
+      catch (error) { made.forEach(p => { try { disposeNode(p); } catch {} }); throw error; }
+      return { created: made.length, objects: made.map(nodeInfo) };
+    }
+    case 'scene.set_colors': {
+      const items = Array.isArray(a.items) ? a.items : [{ id: a.id, color: a.color }];
+      if (!items.length) throw new Error('Provide at least one {id,color} item.');
+      const prepared = items.map(item => {
+        const target = nodeOf(item.id, false); if (!target) throw new Error(`Object not found: ${item.id}`);
+        const hex = item.color || a.color || '#ffffff';
+        if (!/^#[0-9a-f]{6}$/i.test(hex)) throw new Error(`Invalid color for ${target.name}: use #RRGGBB.`);
+        const meshes = target.getTotalVertices?.() ? [target] : target.getChildMeshes?.(false) || [];
+        if (!meshes.length) throw new Error(`${target.name} has no mesh to color.`);
+        return { target, meshes, hex };
+      });
+      const changed = [];
+      for (const { target, meshes, hex } of prepared) {
+        for (const mesh of meshes) { const mat = ensurePBR(mesh); if (mat) mat.albedoColor = Color3.FromHexString(hex); }
+        changed.push({ id: target.metadata?.id, name: target.name, color: hex });
+      }
+      bus.emit('material-changed'); return { changed };
+    }
     case 'model.scatter_props': { const made = scatter(a.type, { count: a.count ?? 10, radius: a.radius ?? 15, center: a.center || [0, 0, 0], min_scale: a.minScale ?? 0.8, max_scale: a.maxScale ?? 1.3 }); return { type: a.type, count: made.length, objects: made.map(nodeInfo) }; }
     case 'model.create_water': { const m = addWater({ size: a.size ?? 60, color: a.color || '#2a6f9e', y: a.y ?? 0.05 }); return nodeInfo(m); }
     case 'model.list_prop_types': return propTypes;
@@ -165,7 +301,7 @@ export async function dispatchMcpTool(name, a = {}) {
     case 'texture.clear_slot': { const target = a.meshId ? nodeOf(a.meshId, false) : n; if (!target) throw new Error('Target mesh not found.'); clearSlot(target, a.slot); return { cleared: a.slot, mesh: target.name }; }
     case 'asset.list': return [...assets.values()].map(({ id, name, type, mime, blob }) => ({ id, name, type, mime, bytes: blob?.size || 0 }));
     case 'asset.import_image': { const blob = new Blob([decodeBase64(a.base64)], { type: a.mimeType }); const asset = addAsset({ name: a.name, type: 'image', mime: a.mimeType, blob }); return { id: asset.id, name: asset.name, type: asset.type, size: blob.size }; }
-    case 'camera.create': { const c = createCamera({ name: a.name, position: a.position, target: a.target, fovDeg: a.fovDeg || 50 }); return nodeInfo(c); }
+    case 'camera.create': { let tgt = a.target; if (typeof tgt === 'string') { const t = nodeOf(tgt, false); if (!t) throw new Error('Target object not found: ' + tgt); t.computeWorldMatrix(true); const p = t.getAbsolutePosition(); tgt = [p.x, p.y + 1, p.z]; } const c = createCamera({ name: a.name, position: a.position, target: tgt, fovDeg: a.fovDeg || 50 }); return nodeInfo(c); }
     case 'camera.activate': { const c = nodeOf(a.id, false); if (kindOf(c) !== 'camera') throw new Error('Camera not found.'); setActiveCamera(c); return { activeCamera: c.name, id: c.metadata.id }; }
     case 'camera.cut': { const c = nodeOf(a.id, false); if (kindOf(c) !== 'camera') throw new Error('Camera not found.'); cutTo(c, a.frame ?? Math.round(app.frame)); return { camera: c.name, frame: a.frame ?? Math.round(app.frame) }; }
     case 'camera.move': { const c = nodeOf(a.id, false); const t = a.targetId ? nodeOf(a.targetId, false) : null; cameraMove(c, a.type, { start: a.start ?? app.frame, length: a.length ?? 72, amount: a.amount ?? 1, target: t }); return { camera: c.name, move: a.type, start: a.start ?? app.frame, length: a.length ?? 72 }; }
@@ -175,7 +311,7 @@ export async function dispatchMcpTool(name, a = {}) {
     case 'camera.list_cuts': return cuts.map(c => ({ frame: c.f, camera: nodeOf(c.cam, false)?.name || c.cam, cameraId: c.cam }));
     case 'camera.remove_cut': return { removed: removeCutNear(a.frame ?? app.frame, a.tolerance ?? 3), cuts: cuts.map(c => ({ ...c })) };
     case 'lighting.create': { const l = createLight(a.type, { name: a.name, position: a.position, color: a.color, intensity: a.intensity }); return nodeInfo(l); }
-    case 'lighting.apply_preset': return { applied: applyLighting(a.preset) };
+    case 'lighting.apply_preset': return { applied: applyLighting(a.preset, { keepHdr: a.keepEnvironment !== false, keepFog: a.keepFog !== false && a.keepEnvironment !== false }), hdr: world.hdr, fog: world.fog };
     case 'lighting.create_three_point': { const made = threePoint(a.center || [0, 1, 0]); return { lights: made.map(nodeInfo), count: made.length }; }
     case 'lighting.list_presets': return Object.keys(LIGHTING_PRESETS).map(name => ({ name, settings: LIGHTING_PRESETS[name] }));
     case 'world.get_settings': return { ...world, hdrLoaded: !!world.hdr, gridVisible: world.gridOn !== false };
@@ -188,19 +324,53 @@ export async function dispatchMcpTool(name, a = {}) {
     case 'film.set_properties': { const allowed = new Set(['fade','exposure','contrast','warm','sat','bars','vig','grain','aber','bloom','bloomThreshold','dofFocus','dofFStop','dofFocal']); for (const [k,v] of Object.entries(a.properties || {})) { if (!allowed.has(k)) throw new Error(`Unsupported film property: ${k}`); const num = Number(v); if (!Number.isFinite(num)) throw new Error(`Film property ${k} must be numeric`); app.film[k] = num; } applyFilm(); bus.emit('film'); return { film: { ...app.film } }; }
     case 'film.apply_grade': return { applied: applyGrade(a.grade), film: { ...app.film } };
     case 'film.set_dof': setDOF(!!a.enabled); if (a.focus != null) app.film.dofFocus = Number(a.focus); if (a.fStop != null) app.film.dofFStop = Number(a.fStop); if (a.focalLength != null) app.film.dofFocal = Number(a.focalLength); applyFilm(); bus.emit('film'); return { enabled: app.fx.dof, focus: app.film.dofFocus, fStop: app.film.dofFStop, focalLength: app.film.dofFocal };
+    case 'film.set_vfx': { if (a.showInEditor !== undefined) setEditorVfx(!!a.showInEditor); const fx = setVfxOptions(a); return { showInEditor: app.editFx, effects: fx }; }
     case 'film.set_ssao': setSSAO(!!a.enabled); return { enabled: app.fx.ssao };
     case 'film.reset': resetFilm(); return { film: { ...app.film } };
     case 'animation.set_frame': go(a.frame); return { frame: app.frame };
     case 'animation.play': play(); return { playing: app.playing };
     case 'animation.pause': pause(); return { playing: app.playing };
-    case 'animation.set_range': setRange(a.start, a.end); return { start: app.start, end: app.end, durationSeconds: (app.end - app.start) / app.fps };
+    case 'animation.set_range': setRange(a.start, a.end); return { start: app.start, end: app.end, durationSeconds: (app.end - app.start + 1) / app.fps };
     case 'animation.set_fps': setFps(a.fps); return { fps: app.fps };
     case 'animation.keyframe_set': {
       const owner = a.id === 'film' ? 'film' : nodeOf(a.id, false)?.metadata?.id; if (!owner) throw new Error('Object not found.');
       const base = resolveBase(owner, a.sub || ''); if (!base) throw new Error(`Could not resolve property base ${a.sub || '(object)'}.`);
-      const value = a.value === undefined ? getValue(base, a.path) : a.value;
+      const value = a.value === undefined ? getValue(base, a.path) : fixValue(base, a.path, a.value);
       const t = typeof value === 'number' && Number.isFinite(value) ? addKey(owner, a.sub || '', a.path, a.frame ?? app.frame, value, a.interpolation || 'smooth') : addValueKey(owner, a.sub || '', a.path, a.frame ?? app.frame, value);
       return t;
+    }
+    case 'animation.keyframe_set_many': {
+      if (!Array.isArray(a.keys) || !a.keys.length || a.keys.length > 2000) throw new Error('keys must contain 1 to 2000 keyframe descriptions.');
+      const prepared = a.keys.map(k => {
+        const owner = k.id === 'film' ? 'film' : nodeOf(k.id, false)?.metadata?.id; if (!owner) throw new Error(`Object not found: ${k.id}`);
+        const base = resolveBase(owner, k.sub || ''); if (!base) throw new Error(`Could not resolve property base ${k.sub || '(object)'}.`);
+        const value = k.value === undefined ? getValue(base, k.path) : fixValue(base, k.path, k.value);
+        const numeric = typeof value === 'number';
+        if (numeric && !Number.isFinite(value)) throw new Error(`${k.path} must be a finite number.`);
+        if (!numeric && typeof value !== 'string' && typeof value !== 'boolean' && value !== null) throw new Error(`${k.path} must be a number, string, boolean or null.`);
+        const interpolation = k.interpolation || (numeric ? 'smooth' : 'step');
+        if (!INTERPS.includes(interpolation)) throw new Error(`Interpolation must be one of: ${INTERPS.join(', ')}.`);
+        if (!numeric && interpolation !== 'step') throw new Error('Text, boolean and other discrete keys must use step interpolation.');
+        return { owner, sub: k.sub || '', path: k.path, frame: Math.round(k.frame ?? app.frame), value, interpolation };
+      });
+      // Validate every target track type before writing the first key, so a mixed-type
+      // request cannot leave a partially updated animation after a later conflict.
+      const groups = new Map();
+      for (const k of prepared) {
+        const id = `${k.owner}|${k.sub}|${k.path}`, type = k.value === null ? 'null' : typeof k.value;
+        if (groups.has(id) && groups.get(id) !== type) throw new Error(`Batch contains mixed value types for ${k.path}.`);
+        groups.set(id, type);
+      }
+      for (const k of prepared) {
+        const existing = tracksOf(k.owner).find(t => t.sub === k.sub && t.path === k.path);
+        if (existing?.k.length) {
+          const oldType = existing.k[0].v === null ? 'null' : typeof existing.k[0].v;
+          if (oldType !== groups.get(`${k.owner}|${k.sub}|${k.path}`)) throw new Error(`Track ${k.path} already contains ${oldType} keys; remove them before writing a different value type.`);
+        }
+      }
+      const result = [];
+      for (const k of prepared) { const t = typeof k.value === 'number' && Number.isFinite(k.value) ? addKey(k.owner, k.sub, k.path, k.frame, k.value, k.interpolation) : addValueKey(k.owner, k.sub, k.path, k.frame, k.value); result.push({ ...k, interpolation: t?.k.find(x => x.f === k.frame)?.i || 'step' }); }
+      return { created: result.length, keys: result };
     }
     case 'animation.keyframe_delete': { const owner = a.id === 'film' ? 'film' : nodeOf(a.id, false)?.metadata?.id; if (!owner) throw new Error('Object not found.'); return { deleted: removeKeyAt(owner, a.sub || '', a.path, a.frame ?? app.frame) }; }
     case 'animation.keyframe_list': { const owner = a.id ? (a.id === 'film' ? 'film' : nodeOf(a.id, false)?.metadata?.id) : null; return allTracks().filter(t => !owner || t.owner === owner); }
@@ -213,7 +383,7 @@ export async function dispatchMcpTool(name, a = {}) {
     case 'animation.generate_walk_cycle': { const x = nodeOf(a.id, false); if (!x) throw new Error('Character root not found.'); walkCycle(x, { start: a.start ?? app.frame, steps: a.steps ?? 4, stepFrames: a.stepFrames ?? 12, swing: a.swing ?? 0.7, bob: a.bob ?? 0.04 }); return { keyed: x.name, start: a.start ?? app.frame, steps: a.steps ?? 4 }; }
     case 'animation.play_imported_clip': { const c = importedClips.find(c => c.id === a.id || c.name === a.name); if (!c) throw new Error('Imported animation clip not found. Use animation.list_clips first.'); playImported(c, a.loop !== false); return { playing: c.name, loop: a.loop !== false }; }
     case 'rig.create_armature': { const r = createArmature(a.name); return { armature: nodeInfo(r.armature || r), bones: allBones().map(b => ({ id: b.metadata.id, name: b.name })) }; }
-    case 'rig.auto_rig': { const target = n; if (!target) throw new Error('Select a character root.'); const r = await autoRigCharacter(target); return { rigged: target.name, result: r || 'completed' }; }
+    case 'rig.auto_rig': { const target = n; if (!target) throw new Error('Select a character root.'); await autoRigCharacter(target); const bones = target.getDescendants(false).filter(isBone).map(b => ({ id: b.metadata?.id, name: b.name })); return { rigged: target.name, boneCount: bones.length, bones }; }
     case 'rig.list_bones': return allBones().map(b => ({ id: b.metadata.id, name: b.name, parentId: b.parent?.metadata?.id || null, position: b.position.asArray(), rotationDeg: b.rotation.asArray().map(v => v * R2D) }));
     case 'rig.add_bone': { const rig = rigs.get(a.rigId) || rigOf(nodeOf(a.parentId, false)); if (!rig) throw new Error('Rig not found. Provide rigId or a parent bone from a rig.'); const parent = a.parentId ? nodeOf(a.parentId, false) : rig.armature; if (a.parentId && !parent) throw new Error('Parent bone not found.'); const b = addBone(rig, { name: a.name || 'Bone', parent, position: a.position || [0, 1, 0], visualLengthWorld: a.length }); return nodeInfo(b); }
     case 'rig.add_child_bone': { const p = nodeOf(a.id, false); if (!p) throw new Error('Parent bone not found.'); return nodeInfo(addChildBone(p, a.length)); }
@@ -272,8 +442,8 @@ export async function dispatchMcpTool(name, a = {}) {
     case 'expression.delete': deleteExpression(a.name); return { deleted: a.name, library: expressionLibrary() };
     case 'expression.reset': { const root = a.id ? nodeOf(a.id, false) : null; if (a.id && !root) throw new Error('Object not found.'); resetMorphs(root); return { reset: true, affectedMeshes: morphMeshes(root).length }; }
     case 'expression.key_all_morphs': { const root = a.id ? nodeOf(a.id, false) : null; if (a.id && !root) throw new Error('Object not found.'); keyAllMorphs(root, a.frame ?? app.frame); return { keyed: true, frame: a.frame ?? app.frame, morphCount: targetsOf(root).length }; }
-    case 'title.add': { const t = addTitle(a); return nodeInfo(t); }
-    case 'caption.add': { const t = addCaption(a); return nodeInfo(t); }
+    case 'title.add': { const cam = a.cameraId || a.camera; if (cam && !nodeOf(cam, false)) throw new Error('Camera not found: ' + cam); const t = addTitle({ ...a, camera: cam ? nodeOf(cam, false).metadata.id : undefined, start: a.startFrame ?? a.start, end: a.endFrame ?? a.end }); return nodeInfo(t); }
+    case 'caption.add': { const cam = a.cameraId || a.camera; if (cam && !nodeOf(cam, false)) throw new Error('Camera not found: ' + cam); const t = addCaption({ ...a, camera: cam ? nodeOf(cam, false).metadata.id : undefined, start: a.startFrame ?? a.start, end: a.endFrame ?? a.end }); return nodeInfo(t); }
     case 'audio.import': { const blob = new Blob([decodeBase64(a.base64)], { type: a.mimeType }); const f = new File([blob], a.name, { type: a.mimeType }); const clip = await addAudioFile(f); return { id: clip.id, name: clip.name, start: clip.start, duration: clip.duration }; }
     case 'audio.list_clips': return audioClips.map(({ buffer, peaks, ...c }) => c);
     case 'audio.remove_clip': removeAudio(a.id); return { removed: a.id };
@@ -286,13 +456,20 @@ export async function dispatchMcpTool(name, a = {}) {
     case 'sequencer.split_overlay': { const c = overlays.find(c => c.id === a.id); if (!c) throw new Error('Overlay clip not found.'); return splitOverlay(c, a.frame ?? app.frame); }
     case 'sequencer.duplicate_overlay': { const c = overlays.find(c => c.id === a.id); if (!c) throw new Error('Overlay clip not found.'); return duplicateOverlay(c); }
     case 'sequencer.reorder_overlay': { const c = overlays.find(c => c.id === a.id); if (!c) throw new Error('Overlay clip not found.'); reorderOverlay(c, a.direction === 'up' ? -1 : 1); return overlays.map(x => ({ ...x })); }
-    case 'render.capture_frame': return { __imageDataUrl: await captureFrameDataURL(a.frame ?? app.frame), name: `${app.projectName}-frame-${a.frame ?? app.frame}.png` };
+    case 'render.capture_frame': return { __imageDataUrl: await captureFrameDataURL(a.frame ?? app.frame, { includeHelpers: !!a.includeHelpers }), name: `${app.projectName}-frame-${a.frame ?? app.frame}.png` };
     case 'render.storyboard': return { __imageDataUrl: await captureStoryboardDataURL(a), name: `${app.projectName}-storyboard.png` };
+    case 'render.request_video': return requestVideo(a);
+    case 'render.export_summary': return { ...exportSummary(a), presets: Object.fromEntries(Object.entries(EXPORT_PRESETS).map(([k, v]) => [k, `${v.w}x${v.h}`])) };
+    case 'render.export_status': return exportStatus(a.jobId);
+    case 'render.cancel_export': return cancelExport(a.jobId);
+    case 'render.list_recoverable_exports': return listRecoverableExports();
+    case 'render.resume_export': return resumeExport(a.jobId);
+    case 'render.discard_export_checkpoint': return discardExportCheckpoint(a.jobId);
     case 'render.export_png_sequence': return { __blob: await renderPNGSequenceBlob(), name: `${app.projectName}-frames.zip`, mime: 'application/zip' };
-    case 'render.export_video': return { __blob: await renderVideoBlob({ realtime: !!a.realtime }), name: `${app.projectName}.webm`, mime: 'video/webm' };
+    case 'render.export_video': return requestVideo({ ...a, preset: a.preset || 'standard' });
     case 'render.get_settings': return { resolution: app.res, qualityMbps: app.quality, fps: app.fps, frameRange: [app.start, app.end] };
     case 'render.set_settings': { if (a.width != null || a.height != null) { const w = Number(a.width ?? app.res[0]), h = Number(a.height ?? app.res[1]); if (!(w >= 160 && w <= 7680 && h >= 90 && h <= 4320)) throw new Error('Render resolution must be between 160×90 and 7680×4320.'); app.res = [Math.round(w), Math.round(h)]; } if (a.qualityMbps != null) { const q = Number(a.qualityMbps); if (!(q >= 1 && q <= 60)) throw new Error('Video quality must be 1–60 Mbps.'); app.quality = q; } if (a.fps != null) setFps(a.fps); bus.emit('range'); return { resolution: app.res, qualityMbps: app.quality, fps: app.fps }; }
-    case 'library.status': return { sketchfab: sketchfabStatus(), polyhaven: { available: true, types: ['hdris','models','textures'], apiProxyConfigured: !!baseURL } };
+    case 'library.status': return { sketchfab: (s => ({ ...s, canImport: s.hasApiToken || s.hasDownloadToken, auth: s.hasDownloadToken ? 'oauth-download-token' : s.hasApiToken ? 'api-token' : 'none', note: s.hasApiToken && !s.hasDownloadToken ? 'API token only: search works; page-URL downloads need an OAuth download token (imports of downloadable models can still work).' : undefined }))(sketchfabStatus()), polyhaven: { available: true, types: ['hdris','models','textures'], apiProxyConfigured: !!baseURL } };
     case 'library.sketchfab_connect': await sfConnect(a.apiToken); return { ...sketchfabStatus() };
     case 'library.sketchfab_set_oauth_token': return await sfSetDownloadToken(a.oauthAccessToken);
     case 'library.sketchfab_disconnect': sfDisconnect(); return { disconnected: true };
@@ -302,7 +479,7 @@ export async function dispatchMcpTool(name, a = {}) {
     case 'library.get_polyhaven_files': return await phGetFiles(a.assetId);
     case 'library.refresh_polyhaven': return phClearCache(a.type);
     case 'library.search_polyhaven': { const all = await phList(a.type || 'models'), found = phFilter(all, a.query || ''), limit = Math.max(1, Math.min(50, a.limit ?? 20)); return { source: 'Poly Haven', type: a.type || 'models', license: 'CC0', totalMatches: found.length, results: found.slice(0, limit).map(x => ({ ...x, thumbnailUrl: x.thumb, page: `https://polyhaven.com/a/${x.id}` })), attribution: 'Powered by Poly Haven · https://polyhaven.com' }; }
-    case 'library.import_polyhaven_asset': { const type = a.type || 'models'; if (type === 'textures') { const list = await phList('textures'), item = list.find(x => x.id === a.assetId); if (!item) throw new Error('Poly Haven texture not found in the current asset index. Search first.'); const target = a.meshId ? nodeOf(a.meshId, false) : null; if (a.meshId && !target) throw new Error('Target mesh not found.'); return await phTexture(item, a.resolution || '2k', target); } if (!['models','hdris'].includes(type)) throw new Error('Asset type must be models, hdris or textures.'); const list = await phList(type), item = list.find(x => x.id === a.assetId); if (!item) throw new Error('Poly Haven asset not found in the current asset index. Search first.'); const root = await addToScene(item, { res: a.resolution || (type === 'hdris' ? '2k' : '1k'), at: a.position }); return root ? nodeInfo(root) : { applied: item.name, type: 'hdri', environment: world.hdr }; }
+    case 'library.import_polyhaven_asset': { const type = a.type || 'models'; if (type === 'textures') { const list = await phList('textures'), item = list.find(x => x.id === a.assetId); if (!item) throw new Error('Poly Haven texture not found in the current asset index. Search first.'); const target = a.meshId ? nodeOf(a.meshId, false) : null; if (a.meshId && !target) throw new Error('Target mesh not found.'); return await phTexture(item, a.resolution || '2k', target); } if (!['models','hdris'].includes(type)) throw new Error('Asset type must be models, hdris or textures.'); const list = await phList(type), item = list.find(x => x.id === a.assetId); if (!item) throw new Error('Poly Haven asset not found in the current asset index. Search first.'); const root = await addToScene(item, { res: a.resolution || '1k', at: a.position }); return root ? nodeInfo(root) : { applied: item.name, type: 'hdri', environment: world.hdr }; }
     case 'library.import_sketchfab_url': await importLibraryUrl(a.url); return { imported: a.url, selected: app.selected ? nodeInfo(app.selected) : null };
     case 'library.import_model_url': { const root = await importModelUrl(a.url); return nodeInfo(root); }
     case 'project.get_data': return serializeProject();
@@ -330,11 +507,12 @@ export async function dispatchMcpTool(name, a = {}) {
       const owner = a.id === 'film' ? 'film' : nodeOf(a.id, false)?.metadata?.id;
       if (!owner) throw new Error(`Object or track owner not found: ${a.id}`);
       const base = resolveBase(owner, a.sub || ''); if (!base) throw new Error(`Could not resolve property base ${a.sub || '(object)'}.`);
-      const value = a.value === undefined ? getValue(base, a.path) : a.value;
+      const value = a.value === undefined ? getValue(base, a.path) : fixValue(base, a.path, a.value);
       const frame = Math.round(a.frame ?? app.frame);
-      const interpolation = a.interpolation || 'smooth';
+      const numeric = typeof value === 'number' && Number.isFinite(value);
+      const interpolation = a.interpolation || (numeric ? 'smooth' : 'step');
       if (!INTERPS.includes(interpolation)) throw new Error(`Interpolation must be one of: ${INTERPS.join(', ')}.`);
-      if (typeof value !== 'number' && interpolation !== 'step') throw new Error('Text, boolean and other discrete keys must use step interpolation.');
+      if (!numeric && interpolation !== 'step') throw new Error('Text, boolean and other discrete keys must use step interpolation.');
       const track = typeof value === 'number' && Number.isFinite(value) ? addKey(owner, a.sub || '', a.path, frame, value, interpolation) : addValueKey(owner, a.sub || '', a.path, frame, value);
       if (!track) throw new Error('Could not create a keyframe for this property.');
       return { owner, sub: a.sub || '', path: a.path, frame, value, interpolation: track.k.find(k => k.f === frame)?.i || 'step' };
@@ -348,7 +526,7 @@ export async function dispatchMcpTool(name, a = {}) {
       const targetFrame = a.newFrame == null ? key.f : Math.max(0, Math.round(a.newFrame));
       if (targetFrame !== key.f && t.k.some(k => k !== key && k.f === targetFrame)) throw new Error(`A keyframe already exists at frame ${targetFrame}.`);
       if (a.value !== undefined) {
-        if (typeof key.v === 'number' && !Number.isFinite(Number(a.value))) throw new Error('Numeric curve values must be finite numbers.');
+        if (typeof key.v === 'number' && (typeof a.value !== 'number' && !(typeof a.value === 'string' && a.value.trim() !== '' && Number.isFinite(Number(a.value))))) throw new Error('Numeric curve values must be finite numbers.');
         if (typeof key.v !== 'number' && typeof a.value !== typeof key.v) throw new Error(`This is a ${typeof key.v} discrete curve; the replacement value must have the same type.`);
         key.v = typeof key.v === 'number' ? Number(a.value) : a.value;
       }
@@ -509,10 +687,13 @@ export async function connectMcpBridge(serverURL, token = '', opts = {}) {
   const query = new URLSearchParams({ clientId }); if (authToken) query.set('token', authToken);
   source = new EventSource(`${baseURL}/bridge/events?${query.toString()}`);
   source.addEventListener('ready', () => { connected = true; active = true; notify(); status(`MCP bridge connected · ${info.tools || 0} tools available`); });
-  source.addEventListener('command', async event => {
+  let commandChain = Promise.resolve();
+  source.addEventListener('command', event => {
     let command; try { command = JSON.parse(event.data); } catch { return; }
-    try { const result = await dispatchMcpTool(command.name, command.arguments || {}); await postResult(command, result); }
-    catch (error) { try { await postResult(command, { __error: String(error?.message || error) }); } catch (postError) { status(`MCP result error: ${postError.message}`, true); } }
+    commandChain = commandChain.then(async () => {
+      try { const result = await dispatchMcpTool(command.name, command.arguments || {}); await postResult(command, result); }
+      catch (error) { try { await postResult(command, { __error: String(error?.message || error) }); } catch (postError) { status(`MCP result error: ${postError.message}`, true); } }
+    }).catch(error => status(`MCP command queue error: ${error.message}`, true));
   });
   source.onerror = () => { if (connected) status('MCP bridge connection interrupted; reconnecting…', true); connected = false; notify(); };
   active = true; notify();

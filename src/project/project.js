@@ -83,7 +83,7 @@ export function clearScene({ keepAssets = false } = {}) {
   parts.forEach(p => p.reset?.());
 }
 
-export async function newProject() { clearScene(); Object.assign(app.fx, { post: false, dof: false, ssao: false }); setSSAO(false); Object.assign(app.film, DEFAULT_FILM); app.projectName = 'My Movie'; await hooks.defaultScene?.(); go(0); await applyPerformanceSettings(); bus.emit('hierarchy'); status('New project'); }
+export async function newProject() { clearScene(); Object.assign(app.fx, { post: false, dof: false, ssao: false, gi: false, giAmount: 1, giRadius: 4, godrays: false, godrayStrength: 0.6 }); setSSAO(false); Object.assign(app.film, DEFAULT_FILM); app.projectName = 'My Movie'; await hooks.defaultScene?.(); go(0); await applyPerformanceSettings(); bus.emit('hierarchy'); status('New project'); }
 
 export async function loadProjectFile(file) {
   const zip = await JSZip.loadAsync(await file.arrayBuffer());
@@ -98,7 +98,7 @@ export async function loadProjectFile(file) {
 export async function restoreProject(data, { keepAssets = false } = {}) {
   clearScene({ keepAssets: true });
   app.projectName = data.name || 'My Movie'; app.fps = data.fps || 24; app.start = data.start ?? 0; app.end = data.end ?? 120; app.res = data.res || [1280, 720]; app.quality = data.quality ?? 8; app.counter = data.counter ?? app.counter;
-  Object.assign(app.fx, data.fx || {}); Object.assign(app.film, DEFAULT_FILM, data.film || {}); restoreWorld(data.world); app.groundId = data.groundId;
+  Object.assign(app.fx, { gi: false, giAmount: 1, giRadius: 4, godrays: false, godrayStrength: 0.6 }, data.fx || {}); Object.assign(app.film, DEFAULT_FILM, data.film || {}); await restoreWorld(data.world); app.groundId = data.groundId;
   Object.assign(app.performance, data.performance || {});
   const depth = n => { let d = 0, p = n.parent; while (p) { d++; p = data.nodes.find(x => x.id === p); } return d; };
   const byIdD = Object.fromEntries(data.nodes.map(n => [n.id, n])); const dep = n => { let d = 0, p = n.parent; while (p) { d++; p = byIdD[p]?.parent; } return d; };

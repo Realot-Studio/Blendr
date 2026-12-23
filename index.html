@@ -6,7 +6,7 @@
 <title>Blendr Studio · Babylon</title>
 <link rel="stylesheet" href="css/studio.css">
 <script type="importmap">
-{ "imports": { "babylon": "./vendor/babylon.js", "jszip": "./vendor/jszip.js" } }
+{ "imports": { "babylon": "./vendor/babylon.js", "jszip": "./vendor/jszip.js", "mp4-muxer": "./vendor/mp4-muxer.js" } }
 </script>
 </head>
 <body>
@@ -17,6 +17,7 @@
     <div id="tools"></div>
     <select id="boneQuick" title="Pick any bone"><option value="">Bones…</option></select>
     <span class="grow"></span>
+    <select id="editQ" title="Editor quality (export is always full)"><option value="0.5,30">Cool 50%</option><option value="0.75,30" selected>Balanced 75%</option><option value="1,60">Full</option></select>
     <button id="btnCamView" title="Toggle camera view (0)">Camera view</button>
     <button id="btnPlay" title="Play / pause (Space)">▶</button>
   </header>

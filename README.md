@@ -40,10 +40,10 @@ AnimationGroup scrubbed with `goToFrame`), Layer (letterbox bars, fades, image o
 Primitives, lights (sun/point/spot + three-point), cameras with cuts, keyframes on anything (transform, light, camera, material, film),
 timeline + graph editor with per-key interpolation, camera moves, clips + walk cycle, armatures, auto/manual skinning, weight paint, IK (CCD),
 expression library (morph targets), Movie Kit (guided movie workflow, camera shot list, props, scatter, water, titles, dialogue captions, transitions), cinematic grading, image overlay clips,
-audio clips (trim/split/fades/waveform), render to still / PNG zip / WebM (frame-by-frame or realtime, audio mixed in, preview before download),
+audio clips (trim/split/fades/waveform), render to still / PNG zip / frame-exact MP4 or WebM (timeline FPS, audio mixed on frame time, output verification),
 `.blendr` project archives (embedded assets), online Sketchfab / Poly Haven library, multi-scene workspaces with full IndexedDB scene/asset/settings persistence and automatic restart restore, `window.Blendr` scripting + Script console.
 
-Rigging: Show Bones + Joints reveals a skeleton overlay and small selectable joint markers. Select a joint and use Rigging → Rotation hinge → Pick hinge point on mesh to set a custom pivot; Reset restores the joint pivot. New projects start with post-processing off; enable it in Camera & FX when wanted.
+Rigging: Show Bones + Joints reveals a skeleton overlay and small selectable joint markers. Select a joint and use Rigging → Rotation hinge → Pick hinge point on mesh to set a custom pivot; Reset restores the joint pivot. New projects start with post-processing, god rays and light bounce off; enable them in Camera & FX.
 
 Shortcuts: Ctrl/Cmd+Z undo · Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y redo · Q/W/E/R/H tools · X space · G snap · K auto-key · I key · Space play · 0 camera view · D duplicate · Del delete · ←/→ frame.
 
@@ -51,7 +51,14 @@ Shortcuts: Ctrl/Cmd+Z undo · Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y redo · Q/W/E/R/H t
 - **Sketchfab**: connect with your Sketchfab *API token* (Settings → Password & API) to search models and retrieve metadata/thumbnails. The editor attempts model downloads with the same API token first. An older saved OAuth2 token can still be used as a fallback. Sketchfab's published Download API examples currently specify user OAuth2 Bearer authentication for that endpoint, so an API-token-only account may still receive an authorization error from Sketchfab; the editor no longer blocks the attempt or requires a second token before trying. Search results are limited to models flagged downloadable and non-paid, but the AI/editor does not decide usage rights for you: check each model's license and retain attribution where required. Sketchfab model-page URLs can be imported directly when the model is downloadable and your account is authorized. A page URL never bypasses creator download permissions.
 - **Poly Haven** (CC0, no API key): browse HDRIs, models and PBR texture sets. The MCP companion server proxies the Poly Haven metadata API and sends the application-specific User-Agent required by the live API; the Library panel credits Poly Haven in its UI. Use `library.get_polyhaven_files` to inspect formats, texture maps and resolutions before importing. HDRIs replace the world environment, models import as glTF, and PBR maps are stored as project image assets and assigned to a selected mesh where supported.
 - **Direct model URLs**: `.glb`, `.gltf`, `.obj`, `.stl`, and ZIP files can be imported when the host permits browser CORS and the file is a supported format. GLTF/OBJ companion files are fetched relative to the source URL. Imported assets retain author/license/URL credits where available.
-- This is the only part of the app that uses the network, and only when you use it. Models far too big/small are rescaled to ~2 units.
+- This is the only part of the app that uses the network, and only when you use it. Imported glTF/GLB dimensions are treated as metres; uniform synthetic-root unit factors are baked into the child transforms so the editable model root uses unit scale without changing its measured size. MCP model-import tools accept an optional `height` in metres when you want an explicit final height; otherwise the asset’s dimensions are preserved.
+
+## VFX, god rays and light bounce
+- **VFX: On / Off** (top-right box, or Camera & FX ▸ VFX & light bounce) controls what the *editor* draws: particles, shadows, post effects, god rays, light bounce. Off = faster. Renders always include them.
+- **God rays**: screen-space light scattering from the Sun light, blocked by scene geometry. Visible when the camera faces the sun ("Look toward sun").
+- **Light bounce (GI)**: screen-space, one bounce, with Bounce amount and Bounce distance sliders, plus warm fill from the ground. Surfaces off screen cannot bounce light onto others.
+- Effects: rain (with splashes), snow, fire (flames, smoke, embers, flickering light), smoke, sparks (bounce), dust, mist.
+- `vendor/babylon.js` also exports Babylon's `PostProcess` and `ShaderStore` (added by hand to the existing bundle; `npm run vendor` produces them from the imports in `src/`).
 
 ## Default character = base for future avatar creation
 `src/scene/character.js` loads `assets/default-character.glb` (six independently selectable meshes: Head, Torso, Left/Right Arm, Left/Right Leg),
@@ -66,7 +73,7 @@ Skins/colours/accessories can later be added as materials or child meshes on tho
 ## Limits
 - Old Three.js `.blendr` files can't be opened (new format `BLENDR_BABYLON_PROJECT`).
 - Draco/meshopt-compressed glTF aren't bundled (keeps the vendor build small; add the decoder import in `tools/babylon-side-effects.json` if you need it).
-- Video export is WebM via MediaRecorder (browser-dependent). MP4 is not implemented.
+- Video export uses deterministic frame-by-frame sampling and WebCodecs encoding (MP4 H.264/AAC where supported; WebM VP9/VP8 + Opus where supported). The export inherits the timeline FPS and inclusive frame range, verifies the output, and restores Edit Mode settings. Video stays as a local editor download; no hosted-link generator or Send-to-Claude sender is included.
 - Imported glTF animation clips can be previewed, not edited on the timeline.
 - Post-processing also affects image overlays (they're drawn inside the scene).
 
@@ -74,7 +81,7 @@ Skins/colours/accessories can later be added as materials or child meshes on tho
 - The active workspace is stored in IndexedDB: scene project data, imported asset blobs, scene order/active scene, MCP connection settings, and remembered Sketchfab API/OAuth tokens.
 - The exact leave state is also stored: timeline frame/playback state, selected object, active camera/camera view, editor orbit camera position, tool/space/snap/auto-key/pivot settings, 3D cursor, active workspace tab, panel open/scroll/control values, outliner collapse state and timeline zoom/scroll/key selection.
 - Imported model textures are captured as IndexedDB image assets before scene/project saves, then reattached to their materials after restart.
-- The Render tab includes edit-mode performance controls: low-poly quality, shadows, lights, frustum culling, culling distance and raw texture-free mode. Final still/sequence/video renders temporarily switch to full quality, full textures, shadows, lights and maximum camera distance, then restore edit settings.
+- The Render tab includes Edit Mode performance controls: low-poly quality, shadows, lights, frustum culling, culling distance, editor FPS cap, battery saver and raw texture-free mode. Idle viewport redraw is event-driven and pauses while the tab is hidden. Final still/sequence/video renders temporarily switch to full quality, full textures, shadows, lights and maximum camera distance, then restore edit settings.
 - On restart, Blendr restores the active scene and retries saved MCP connections. Sketchfab reconnects automatically when a remembered token is available; Poly Haven becomes available again when the saved MCP/relay proxy reconnects.
 - Babylon remains a local, tree-shaken vendor bundle. `node_modules` is build-only and is not loaded by the browser; switching to a CDN would make startup depend on network/CDN availability and would not reduce the browser's runtime bundle.
 
@@ -104,7 +111,7 @@ The diamond key control now covers inspector numbers, RGB colors, switches, titl
 
 ## MCP server: let an AI operate the live editor
 
-Blendr Studio now includes a **160-tool MCP server** in `mcp-server/`. It is a small dependency-free Node.js companion process; the editor remains a static app. The browser MCP panel connects the open editor to the companion server using Server-Sent Events. MCP tools then execute against the live project using the same editor modules and scripting API. The editor must remain open and connected while a tool is operating.
+Blendr Studio now includes a **231-tool MCP server** in `mcp-server/`. It is a small dependency-free Node.js companion process; the editor remains a static app. The browser MCP panel connects the open editor to the companion server using Server-Sent Events. MCP tools then execute against the live project using the same editor modules and scripting API. The editor must remain open and connected while a tool is operating.
 
 ### Start it
 
@@ -162,7 +169,7 @@ If Claude runs on the web and you do not want to run Node or a tunnel, deploy th
 
 ### Tool catalogue
 
-The exact names, descriptions and JSON input schemas for all 160 tools are in `mcp-server/tool-definitions.json` and summarized in `mcp-server/TOOLS.md`. The catalogue now has 160 tool definitions. The core groups include:
+The exact names, descriptions and JSON input schemas for all 231 tools are in `mcp-server/tool-definitions.json` and summarized in `mcp-server/TOOLS.md`. The catalogue now has 231 tool definitions. The core groups include:
 
 - **Studio and scene:** inspect project state; search, list, add, select, group, duplicate in arrays, delete, rename, transform, parent and change exposed properties.
 - **Modeling and UV:** create/scatter props and water, create particle effects, subdivide, recalculate normals, smooth/flat shade, mirror, apply transforms, inspect topology, project/transform/read UVs.
@@ -173,11 +180,11 @@ The exact names, descriptions and JSON input schemas for all 160 tools are in `m
 - **Animation and rigging:** play/pause/scrub, set range/FPS, read/key/delete/list properties, generate walk cycles, save/apply clips, edit bones, bind meshes, smooth/normalize weights and create/bake IK.
 - **Sequencer and sound:** add/remove/split/duplicate/reorder overlays, import/list/edit/split/duplicate/remove audio clips.
 - **Asset libraries:** search Sketchfab and Poly Haven, inspect thumbnail images as real MCP image blocks, inspect Poly Haven file formats/resolutions, import Poly Haven models/HDRIs/PBR textures, import Sketchfab page URLs and direct model URLs.
-- **Movie output and scripting:** capture a rendered frame, render a storyboard sheet, export a PNG-sequence ZIP, export a WebM movie, read project data, export a complete `.blendr` archive, and run JavaScript through `script.execute`.
+- **Movie output and scripting:** capture a rendered frame, render a storyboard sheet, export a PNG-sequence ZIP, queue, inspect, resume or discard a checkpointed frame-exact MP4 / WebM movie export, read project data, export a complete `.blendr` archive, and run JavaScript through `script.execute`.
 
 For an asset workflow, an AI can call `library.search_polyhaven` or `library.search_sketchfab`, then call `library.preview_thumbnail` with a result's `thumbnailUrl`. The server fetches the image and returns actual MCP image content for visual inspection; the AI can inspect several candidates before choosing one to import. For Poly Haven it can call `library.get_polyhaven_files` to compare available resolutions/maps, then `library.import_polyhaven_asset`. For Sketchfab it can call `library.import_sketchfab_url` with the model page URL using the connected API token first (with any saved OAuth token as a fallback).
 
-An AI can use `render.storyboard` or `render.capture_frame` to inspect a visual result, then call `render.export_video` or `render.export_png_sequence` to retrieve the movie output. Export files are temporarily hosted by the MCP server and are cleaned up after one day or when the server restarts. `script.execute` exposes the `window.Blendr` scripting API as an advanced escape hatch for workflows not represented by a dedicated tool; its code runs with the editor page's privileges, so only connect trusted AI clients and protect remote servers with a token.
+An AI can use `render.storyboard` or `render.capture_frame` to inspect a visual result, then call `render.request_video` / `render.export_video` and poll `render.export_status` while the editor renders. The finished MP4/WebM is downloaded locally from the editor; this build does not include a hosted video-link generator or a Send-to-Claude video sender. PNG sequences and `.blendr` project archives remain separate export tools. `script.execute` exposes the `window.Blendr` scripting API as an advanced escape hatch for workflows not represented by a dedicated tool; its code runs with the editor page's privileges, so only connect trusted AI clients and protect remote servers with a token.
 
 ### Full UI and graph coverage from MCP
 
@@ -187,10 +194,14 @@ The Graph Editor has dedicated `graph.*` tools to list curves, sample/evaluate c
 
 ### Important practical limits
 
-This is a broad editor-control API, not a literally unlimited Blender replacement. The catalogue only advertises operations that are implemented in the editor; mesh editing is currently a focused set of real operations rather than a full Blender sculpt/retopology suite. There is no full Geometry Nodes, grease pencil, fluid simulation or full offline render-farm pipeline yet. Destructive subdivision and seam splitting are blocked for skinned meshes. Video output is WebM through the browser's MediaRecorder and codec support varies by browser; use PNG-sequence ZIP when video encoding is unavailable. Render memory, browser canvas limits and available disk/network bandwidth still constrain very large movies. The browser editor must remain open for live MCP commands to execute.
+This is a broad editor-control API, not a literally unlimited Blender replacement. The catalogue only advertises operations that are implemented in the editor; mesh editing is currently a focused set of real operations rather than a full Blender sculpt/retopology suite. There is no full Geometry Nodes, grease pencil, fluid simulation or full offline render-farm pipeline yet. Destructive subdivision and seam splitting are blocked for skinned meshes. Video output uses frame-exact WebCodecs encoding (MP4 H.264/AAC or WebM VP9/VP8 + Opus depending on browser support); use PNG-sequence ZIP when the browser lacks the required encoders. Export happens in the editor tab, and rendered video frames are checkpointed as individual WebP frame-image Blobs (PNG fallback) in IndexedDB after each successful frame. After a reload, Blendr restores Edit Mode, lists interrupted jobs, and can resume rendering from the last consecutively saved frame; encoding restarts from the stored frames. Resuming requires the current scene to match the original export scene. Checkpoints can be discarded from the recovery panel or via MCP. Browser storage quota and 4K frame size still constrain long exports. Render memory, browser canvas limits and available disk/network bandwidth still constrain very large movies. The browser editor must remain open for live MCP commands to execute.
 
 ## Faces tab (painted avatar faces)
 `src/face/` paints 2D Roblox-style faces (57 presets, 24 eye / 9 brow / 17 mouth styles, 22 extras) onto a plane that is a **child of the head** (`<Character> Face` in the Outliner). Faces tab: pick/switch a face, restyle parts and colours, set how strongly eyes/brows/mouth/extras act, and press ◆ (or Auto-key) to key anything. Style switches are step keys, numbers blend. MCP: `face.*` tools (list_presets, apply, set, key, animate, preview, ...). Script: `Blendr.face`.
 
 ## Wardrobe
 `Wardrobe` tab: 87 items for male/female avatars (separate upper wear, jackets, lower wear, socks, shoes, hair, headwear, headphones, hair accessories, glasses/mask, necklaces, back items, belts), per-item colours, skin tones, 12 one-click outfits, and timeline keys for costume changes. Clothes are painted shells + baked geometry fitted to the six body parts (`src/clothes/`). MCP: `wardrobe.*`.
+
+
+### Expression timeline lane
+The Faces tab includes an Expression timeline lane. Choose a face expression, set start and end frames, and key the expression at either point. You can also key a neutral expression at the end frame. Keys use the existing face animation tracks and are saved with the project.
