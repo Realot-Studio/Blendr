@@ -47,7 +47,7 @@ import { splitOverlay, duplicateOverlay, reorderOverlay, removeOverlay } from '.
 import { phList, phFilter, phTexture, phHDRI, phGetAssetInfo, phGetFiles, phClearCache, addToScene, sfConnect, sfDisconnect, sfSearch, sfGetModel, sfSetDownloadToken, sketchfabStatus, importLibraryUrl, setAssetApiProxy } from '../library/online.js';
 import { setPivotMode, setCustomPivot, setCursorPosition, cursorToSelection } from '../core/pivots.js';
 import { connectRelay, newSecret, SECRET_RE } from './relay-client.js';
-import { DOCS_TOOL, DOCS_RULE, DOCS_REFUSAL, formatDocs } from './docs-gate.js';
+import { DOCS_TOOL, DOCS_RULE, refusalWithDocs, formatDocs } from './docs-gate.js';
 import { getSetting, putSetting, deleteSetting } from '../project/storage.js';
 import { listScenes, activeScene, createScene, duplicateScene, deleteScene, openScene, renameScene } from '../project/scenes.js';
 import { setVfxOptions, setEditorVfx } from '../engine/vfx.js';
@@ -660,7 +660,7 @@ function gatedDispatch() {
     if (Date.now() - last > 30 * 60 * 1000) read = false;
     last = Date.now();
     if (name === DOCS_TOOL) { const text = await readDocs(); read = true; return text; }
-    if (!read) return { __error: DOCS_REFUSAL };
+    if (!read) { const docs = await readDocs(); read = true; return { __error: refusalWithDocs(docs) }; }
     return dispatchMcpTool(name, args);
   };
 }

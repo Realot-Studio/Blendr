@@ -10,7 +10,7 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { readdir } from 'node:fs/promises';
-import { DOCS_TOOL, DOCS_RULE, DOCS_REFUSAL, formatDocs } from '../src/mcp/docs-gate.js';
+import { DOCS_TOOL, DOCS_RULE, refusalWithDocs, formatDocs } from '../src/mcp/docs-gate.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const TOOLS = JSON.parse(await (await import('node:fs/promises')).readFile(path.join(ROOT, 'tool-definitions.json'), 'utf8'));
@@ -174,7 +174,12 @@ async function handleRPC(req, res, url) {
         catch (error) { responses.push({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: String(error?.message || error) }], isError: true } }); }
         continue;
       }
-      if (!docsReadBy.has(sessionKey)) { responses.push({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: DOCS_REFUSAL }], isError: true } }); continue; }
+      if (!docsReadBy.has(sessionKey)) {
+        let text;
+        try { text = refusalWithDocs(await readDocs()); docsReadBy.add(sessionKey); if (docsReadBy.size > 500) docsReadBy.delete(docsReadBy.values().next().value); }
+        catch (error) { text = String(error?.message || error); }
+        responses.push({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text }], isError: true } }); continue;
+      }
       try {
         const serverValue = await executeServerTool(name, args);
         let call = args.requestId && replay.get(args.requestId); // a re-delivered call reuses the first run

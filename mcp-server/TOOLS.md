@@ -1177,7 +1177,7 @@ Scripting: `Blendr.wardrobe.equip('Character','upper','hoodie',['#8a8d96'])`, `B
 
 ## Added: instructions, captions, fit and quality
 
-`docs.read` must be called first; other tools are refused until then.
+`docs.read` must be called first; an earlier call to another tool does not run and returns the documents instead.
 
 - `docs.read` — CALL THIS FIRST. Returns every instruction document for making videos here. Read all of it before using any other tool.
 - `caption.add` — Add a caption clip on the timeline. Give text (words are timed automatically) or words[] with exact frames. Drawn over the picture in preview and every render.
