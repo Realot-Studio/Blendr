@@ -4,7 +4,7 @@
 //    so every numeric control is an ordinary timeline track and every style/colour is a step (discrete) track.
 //  - an animation evaluator repaints the canvas texture whenever the evaluated state changes (scrubbing, playback, export).
 //  - project save/load goes through registerProjectPart('faces').
-import { MeshBuilder, StandardMaterial, DynamicTexture, Texture, Vector3, VertexBuffer } from 'babylon';
+import { MeshBuilder, StandardMaterial, DynamicTexture, Texture, Vector3, VertexBuffer, VertexData, Matrix } from 'babylon';
 import { app, bus, status, fail } from '../core/app.js';
 import { tag, byId, uniqueName, editorChildren, editorParent, kindOf, descendants, meshesOf, setParentKeepWorld, duplicateHooks } from '../scene/registry.js';
 import { disposeNode } from '../scene/objects.js';
@@ -78,6 +78,50 @@ export function fitFace(face, head = byId(face.metadata.headId)) {
   face.rotation.set(0, Math.atan2(forward.x, forward.z) + Math.PI, 0);
   face.computeWorldMatrix(true);
   setParentKeepWorld(face, head);
+  conformFace(face, head);
+}
+
+/** Wrap the decal onto the head's surface. A flat card sticks out past a rounded head and gets drawn over things that are
+ * really in front of it; a skin-tight decal sorts by depth exactly like the head itself. */
+const GRID = 32;
+export function conformFace(face, head = byId(face.metadata.headId)) {
+  const pos = head?.getVerticesData(VertexBuffer.PositionKind), idx = head?.getIndices(); if (!pos || !idx) return false;
+  head.computeWorldMatrix(true); face.computeWorldMatrix(true);
+  const HM = head.getWorldMatrix(), FM = face.getWorldMatrix(), inv = Matrix.Invert(FM);
+  const fwd = Vector3.TransformNormal(new Vector3(0, 0, -1), FM).normalize();
+  const side = Vector3.TransformNormal(new Vector3(1, 0, 0), FM), up = Vector3.TransformNormal(new Vector3(0, 1, 0), FM);
+  const size = Math.min(side.length(), up.length()), eps = size * 0.006; side.normalize(); up.normalize();
+  const world = []; const v = new Vector3();
+  for (let i = 0; i < pos.length; i += 3) { Vector3.TransformCoordinatesFromFloatsToRef(pos[i], pos[i + 1], pos[i + 2], HM, v); world.push([Vector3.Dot(v, side), Vector3.Dot(v, up), Vector3.Dot(v, fwd)]); }
+  // front-most head surface under a point of the decal (triangles seen from the front, in decal axes)
+  const depthAt = (a, b) => {
+    let best = -Infinity;
+    for (let t = 0; t < idx.length; t += 3) {
+      const p = world[idx[t]], q = world[idx[t + 1]], r = world[idx[t + 2]];
+      const den = (q[1] - r[1]) * (p[0] - r[0]) + (r[0] - q[0]) * (p[1] - r[1]); if (Math.abs(den) < 1e-12) continue;
+      const u = ((q[1] - r[1]) * (a - r[0]) + (r[0] - q[0]) * (b - r[1])) / den, w = ((r[1] - p[1]) * (a - r[0]) + (p[0] - r[0]) * (b - r[1])) / den;
+      if (u < -1e-6 || w < -1e-6 || u + w > 1 + 1e-6) continue;
+      const d = u * p[2] + w * q[2] + (1 - u - w) * r[2]; if (d > best) best = d;
+    }
+    return best;
+  };
+  const positions = [], uvs = [], hit = [], indices = [], P = new Vector3();
+  for (let j = 0; j <= GRID; j++) for (let i = 0; i <= GRID; i++) {
+    const x = i / GRID - 0.5, y = j / GRID - 0.5;
+    Vector3.TransformCoordinatesFromFloatsToRef(x, y, 0, FM, P);
+    const d = depthAt(Vector3.Dot(P, side), Vector3.Dot(P, up));
+    hit.push(Number.isFinite(d)); uvs.push(x + 0.5, y + 0.5);
+    if (Number.isFinite(d)) { const Q = Vector3.TransformCoordinates(P.add(fwd.scale(d + eps - Vector3.Dot(P, fwd))), inv); positions.push(Q.x, Q.y, Q.z); }
+    else positions.push(x, y, 0);
+  }
+  for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) {
+    const a = j * (GRID + 1) + i, b = a + 1, c = b + GRID + 1, d = a + GRID + 1;
+    if (hit[a] && hit[b] && hit[c] && hit[d]) indices.push(a, b, c, a, c, d);
+  }
+  if (!indices.length) return false; // nothing under it (moved off the head): keep the flat card
+  const data = new VertexData(); Object.assign(data, { positions, uvs, indices, normals: positions.map((_, i) => (i % 3 === 2 ? -1 : 0)) });
+  data.applyToMesh(face, true); face.refreshBoundingInfo();
+  return true;
 }
 
 /* ------------------------------------------------------------------ drawing */
@@ -104,14 +148,16 @@ function buildPlane(head, state, xf) {
   tex.hasAlpha = true; tex.anisotropicFilteringLevel = 8; tex.wrapU = Texture.CLAMP_ADDRESSMODE; tex.uScale = -1; tex.uOffset = 1; /* plane is seen from its back in this right-handed scene: un-mirror */ tex.wrapV = Texture.CLAMP_ADDRESSMODE;
   const mat = new StandardMaterial(name + ' mat', app.scene);
   mat.diffuseTexture = tex; mat.emissiveTexture = tex; mat.opacityTexture = tex; mat.disableLighting = true; mat.backFaceCulling = true;
-  mat.zOffset = -2; mat.zOffsetUnits = -2; mat.specularColor.set(0, 0, 0);
+  mat.zOffset = 0; mat.zOffsetUnits = -1; mat.specularColor.set(0, 0, 0);
+  // painted pixels write depth, so the face sorts with the rest of the scene instead of floating on top of it
+  mat.transparencyMode = 3; /* alpha test and blend */ mat.alphaCutOff = 0.05; mat.forceDepthWrite = true;
   plane.material = mat; plane.isPickable = false; plane.receiveShadows = false;
-  plane.renderingGroupId = 0; plane.alphaIndex = 10;
+  plane.renderingGroupId = 0;
   tag(plane, 'face', { id: 'face-' + head.metadata.id, headId: head.metadata.id, face: state, order: app.counter });
   plane.__tex = tex;
   plane.parent = head;
   plane.metadata.onDelete = () => { faces.delete(head.metadata.id); tex.dispose(); mat.dispose(); markDirty(); };
-  if (xf) { plane.position.copyFromFloats(...xf.pos); plane.rotationQuaternion = null; plane.rotation.copyFromFloats(...xf.rot); plane.scaling.copyFromFloats(...xf.scl); }
+  if (xf) { plane.position.copyFromFloats(...xf.pos); plane.rotationQuaternion = null; plane.rotation.copyFromFloats(...xf.rot); plane.scaling.copyFromFloats(...xf.scl); conformFace(plane, head); }
   else fitFace(plane, head);
   faces.set(head.metadata.id, plane); head.metadata.faceId = plane.metadata.id;
   return plane;

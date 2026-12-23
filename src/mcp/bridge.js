@@ -25,7 +25,9 @@ import { applyExpression, keyExpression, keyAllMorphs, library as expressionLibr
 import * as Face from '../face/face.js';
 import * as Wd from '../clothes/outfit.js';
 import { renderThumb } from '../clothes/thumb.js';
-import { addTitle, addCaption } from '../scene/titles.js';
+import { addTitle, setCardBox } from '../scene/titles.js';
+import { captionTools } from '../captions/tools.js';
+import { setFxLook } from '../scene/particles.js';
 import { addOverlay, overlays } from '../sequencer/sequencer.js';
 import { addAudioFile, audioClips, removeAudio, splitAudio, duplicateAudio, clipEnd } from '../audio/audio.js';
 import { serializeProject, exportProjectBlob } from '../project/project.js';
@@ -45,6 +47,7 @@ import { splitOverlay, duplicateOverlay, reorderOverlay, removeOverlay } from '.
 import { phList, phFilter, phTexture, phHDRI, phGetAssetInfo, phGetFiles, phClearCache, addToScene, sfConnect, sfDisconnect, sfSearch, sfGetModel, sfSetDownloadToken, sketchfabStatus, importLibraryUrl, setAssetApiProxy } from '../library/online.js';
 import { setPivotMode, setCustomPivot, setCursorPosition, cursorToSelection } from '../core/pivots.js';
 import { connectRelay, newSecret, SECRET_RE } from './relay-client.js';
+import { DOCS_TOOL, DOCS_RULE, DOCS_REFUSAL, formatDocs } from './docs-gate.js';
 import { getSetting, putSetting, deleteSetting } from '../project/storage.js';
 import { listScenes, activeScene, createScene, duplicateScene, deleteScene, openScene, renameScene } from '../project/scenes.js';
 import { setVfxOptions, setEditorVfx } from '../engine/vfx.js';
@@ -174,11 +177,26 @@ async function executeMcpTool(name, a = {}) {
   if (!/\.(get|list|preview|status|find|evaluate|inventory|inspect)|capture|storyboard|export|get_/.test(name)) queueAutosave();
   return r;
 }
+/** draft = very light editor while building; final = everything on, ready for the VFX pass and export. */
+async function setQualityProfile(profile) {
+  if (!['draft', 'final'].includes(profile)) throw new Error('profile must be "draft" or "final".');
+  const final = profile === 'final';
+  Object.assign(app.performance, final ? { vertexRatio: 1, shadows: true, lights: true, fpsLimit: 30, rawMode: false, batterySaver: false, cullingDistance: 800 }
+    : { vertexRatio: 0.4, shadows: false, lights: true, fpsLimit: 15, rawMode: false });
+  setEditorVfx(final);
+  if (final) { app.fx.post = true; setVfxOptions({ gi: true, godrays: true }); setSSAO(true); }
+  await applyPerformanceSettings();
+  const sel = document.getElementById('editQ'); if (sel) { sel.value = final ? '1,60' : '0.5,30'; sel.dispatchEvent(new Event('change')); }
+  return { profile, editorVfx: app.editFx, effects: { ...app.fx }, performance: performanceSettings() };
+}
 async function dispatchInner(name, a = {}) {
   const { movieTools } = await import('../movie/tools.js');
   if (movieTools[name]) return movieTools[name](a);
+  if (captionTools[name]) return captionTools[name](a);
   const n = nodeOf(a.id || a.meshId || a.targetId || a.characterId);
   switch (name) {
+    case 'docs.read': return readDocs();
+    case 'performance.set_quality_profile': return setQualityProfile(a.profile);
     case 'studio.get_journal': return { recent: journal.slice(-(a.limit || 30)), note: 'Latest completed tool calls and created objects. Reusing a requestId replays a completed result; an uncertain request is not repeated automatically, to avoid duplicate scene changes.' };
     case 'studio.get_ui_inventory': await new Promise(resolve => requestAnimationFrame(() => resolve())); return uiInventory();
     case 'studio.get_state': return { project: app.projectName, fps: app.fps, frame: app.frame, start: app.start, end: app.end, resolution: app.res, playing: app.playing, selected: app.selected ? nodeInfo(app.selected) : null, activeCamera: app.activeCam ? nodeInfo(app.activeCam) : null, objectCount: allEditorNodes().length, ...stateObjects(a), assetCount: assets.size, performance: performanceSettings() };
@@ -279,7 +297,7 @@ async function dispatchInner(name, a = {}) {
     case 'model.scatter_props': { const made = scatter(a.type, { count: a.count ?? 10, radius: a.radius ?? 15, center: a.center || [0, 0, 0], min_scale: a.minScale ?? 0.8, max_scale: a.maxScale ?? 1.3 }); return { type: a.type, count: made.length, objects: made.map(nodeInfo) }; }
     case 'model.create_water': { const m = addWater({ size: a.size ?? 60, color: a.color || '#2a6f9e', y: a.y ?? 0.05 }); return nodeInfo(m); }
     case 'model.list_prop_types': return propTypes;
-    case 'fx.create_effect': { const x = createFx(a.type); if (a.position) x.position.copyFromFloats(...a.position); if (a.rate != null) x.metadata.opt.rate = a.rate; if (a.speed != null) x.metadata.opt.speed = a.speed; if (a.spread != null) x.metadata.opt.spread = a.spread; updateFx(x); return nodeInfo(x); }
+    case 'fx.create_effect': { const x = createFx(a.type); if (a.position) x.position.copyFromFloats(...a.position); if (a.rate != null) x.metadata.opt.rate = a.rate; if (a.speed != null) x.metadata.opt.speed = a.speed; if (a.spread != null) x.metadata.opt.spread = a.spread; updateFx(x); setFxLook(x, { color: a.color, alpha: a.alpha }); return nodeInfo(x); }
     case 'uv.project': return projectUVs(n, a.mode);
     case 'uv.transform': return transformUVs(n, { scaleU: a.scaleU ?? 1, scaleV: a.scaleV ?? 1, offsetU: a.offsetU ?? 0, offsetV: a.offsetV ?? 0, rotate: (a.rotateDeg || 0) * D2R, flipU: !!a.flipU, flipV: !!a.flipV });
     case 'uv.get_layout': return getUVInfo(n);
@@ -410,6 +428,7 @@ async function dispatchInner(name, a = {}) {
     case 'wardrobe.equip': { const d = Wd.equip(wdFor(a.id), a.slot, a.item === undefined ? null : a.item, a.colors, { key: a.frame !== undefined, frame: a.frame ?? app.frame }); go(app.frame); return d; }
     case 'wardrobe.unequip': { const d = Wd.unequip(wdFor(a.id), a.slot, { key: a.frame !== undefined, frame: a.frame ?? app.frame }); go(app.frame); return d; }
     case 'wardrobe.set_color': { const d = Wd.setColor(wdFor(a.id), a.slot, a.index ?? 1, a.color, { key: a.frame !== undefined, frame: a.frame ?? app.frame }); go(app.frame); return d; }
+    case 'wardrobe.set_offset': { const d = Wd.setOffset(wdFor(a.id), a.slot, a, { key: a.frame !== undefined, frame: a.frame ?? app.frame }); go(app.frame); return d; }
     case 'wardrobe.set_skin': { const d = Wd.setSkin(wdFor(a.id), a.color || '', { key: a.frame !== undefined, frame: a.frame ?? app.frame }); go(app.frame); return d; }
     case 'wardrobe.apply_outfit': { const o = a.outfit || (a.slots ? { slots: a.slots, skin: a.skin, clear: a.clear } : null); if (!o) throw new Error('Give outfit (id from wardrobe.list_outfits) or slots.'); const d = Wd.applyOutfit(wdFor(a.id), o, { key: a.frame !== undefined, frame: a.frame ?? app.frame }); go(app.frame); return d; }
     case 'wardrobe.animate': { const d = Wd.animateOutfit(wdFor(a.id), a.steps); go(app.frame); return d; }
@@ -442,8 +461,9 @@ async function dispatchInner(name, a = {}) {
     case 'expression.delete': deleteExpression(a.name); return { deleted: a.name, library: expressionLibrary() };
     case 'expression.reset': { const root = a.id ? nodeOf(a.id, false) : null; if (a.id && !root) throw new Error('Object not found.'); resetMorphs(root); return { reset: true, affectedMeshes: morphMeshes(root).length }; }
     case 'expression.key_all_morphs': { const root = a.id ? nodeOf(a.id, false) : null; if (a.id && !root) throw new Error('Object not found.'); keyAllMorphs(root, a.frame ?? app.frame); return { keyed: true, frame: a.frame ?? app.frame, morphCount: targetsOf(root).length }; }
+    case 'title.layout': { const t = nodeOf(a.id); if (!t) throw new Error('Title card not found.'); return { id: t.metadata.id, ...setCardBox(t, a) }; }
+    case 'fx.set_appearance': { const x = nodeOf(a.id); if (!x) throw new Error('Effect not found.'); return { id: x.metadata.id, ...setFxLook(x, { color: a.color, alpha: a.alpha }) }; }
     case 'title.add': { const cam = a.cameraId || a.camera; if (cam && !nodeOf(cam, false)) throw new Error('Camera not found: ' + cam); const t = addTitle({ ...a, camera: cam ? nodeOf(cam, false).metadata.id : undefined, start: a.startFrame ?? a.start, end: a.endFrame ?? a.end }); return nodeInfo(t); }
-    case 'caption.add': { const cam = a.cameraId || a.camera; if (cam && !nodeOf(cam, false)) throw new Error('Camera not found: ' + cam); const t = addCaption({ ...a, camera: cam ? nodeOf(cam, false).metadata.id : undefined, start: a.startFrame ?? a.start, end: a.endFrame ?? a.end }); return nodeInfo(t); }
     case 'audio.import': { const blob = new Blob([decodeBase64(a.base64)], { type: a.mimeType }); const f = new File([blob], a.name, { type: a.mimeType }); const clip = await addAudioFile(f); return { id: clip.id, name: clip.name, start: clip.start, duration: clip.duration }; }
     case 'audio.list_clips': return audioClips.map(({ buffer, peaks, ...c }) => c);
     case 'audio.remove_clip': removeAudio(a.id); return { removed: a.id };
@@ -628,13 +648,29 @@ async function probe(base, token) {
   if (!info) throw new Error('That address answered, but it is not a Blendr MCP server or relay.');
   return { kind: 'server', info };
 }
+async function readDocs() {
+  const base = new URL('../../Skill/docs/', import.meta.url), get = async name => { const r = await fetch(new URL(name, base), { cache: 'no-store' }); if (!r.ok) throw new Error(`Instruction document missing: ${name}`); return r; };
+  const names = await (await get('index.json')).json();
+  return formatDocs(await Promise.all(names.map(async name => ({ name, text: await (await get(name)).text() }))));
+}
+/** Relay calls carry no session id, so the documents count as read until the link is reopened or idle for 30 minutes. */
+function gatedDispatch() {
+  let read = false, last = 0;
+  return async (name, args) => {
+    if (Date.now() - last > 30 * 60 * 1000) read = false;
+    last = Date.now();
+    if (name === DOCS_TOOL) { const text = await readDocs(); read = true; return text; }
+    if (!read) return { __error: DOCS_REFUSAL };
+    return dispatchMcpTool(name, args);
+  };
+}
 async function connectViaRelay(fresh) {
   mode = 'relay';
   const secret = relaySecret(baseURL, fresh);
   const tools = await loadToolCatalogue().catch(() => []); // if missing, the Worker falls back to its built-in copy
   setAssetApiProxy(baseURL, ''); // Poly Haven proxy is served by the Worker too
   const link = connectRelay({
-    baseURL, secret, tools, dispatch: dispatchMcpTool, download: downloadBlob,
+    baseURL, secret, tools, instructions: DOCS_RULE, dispatch: gatedDispatch(), download: downloadBlob,
     onState: state => {
       if (relayLink && link !== relayLink) return;
       connected = state === 'connected'; active = state === 'connecting' || state === 'connected' || state === 'reconnecting';

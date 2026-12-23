@@ -6,8 +6,8 @@ button{cursor:pointer}button:hover{border-color:#47506a;background:#2a2f3b}butto
 button:disabled{cursor:not-allowed;opacity:.35}
 button.on,.tab.on{background:var(--acc);color:#1a1206;border-color:var(--acc);font-weight:600}
 input[type=number]{width:72px}input.tiny{width:54px}input[type=color]{padding:0;width:34px;height:22px}input[type=range]{padding:0;flex:1}
-#app{display:grid;grid-template-rows:38px 1fr 210px;height:100vh}
-#menubar{display:flex;align-items:center;gap:8px;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line);z-index:30}
+#app{display:grid;grid-template-rows:minmax(38px,auto) minmax(0,1fr) 210px;grid-template-columns:minmax(0,1fr);height:100vh}
+#menubar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;white-space:nowrap;padding:3px 10px;background:var(--panel);border-bottom:1px solid var(--line);z-index:30}
 .logo{letter-spacing:.14em;font-size:12px}.logo span{color:var(--acc);margin-left:6px;font-weight:500}
 .grow{flex:1}
 #menus{display:flex;gap:2px}.menu{position:relative}.menu>button{background:transparent;border-color:transparent}

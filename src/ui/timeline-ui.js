@@ -9,6 +9,7 @@ import { INTERPS } from '../anim/easing.js';
 import { audioClips, audioTrack, clipEnd } from '../audio/audio.js';
 import { overlays, overlayTrack, selection, selectClip } from '../sequencer/sequencer.js';
 import { openGraph } from './graph.js';
+import { captions, capSel, selectCaption, removeCaption, setClipRange, setWord } from '../captions/captions.js';
 
 const LW = 150, RH = 18, RULER = 20;
 let cv, ctx, sel_ = new Set(), drag = null, scroll = 0, zoom = 1;
@@ -28,8 +29,16 @@ export function restoreTimelineState(state) {
 
 function rows() {
   const owners = new Map();
+  const capRows = [];
+  if (captions.length) {
+    const lanes = [];   // overlapping captions go on separate lanes
+    for (const c of captions) { let i = lanes.findIndex(l => l.at(-1).end <= c.start); if (i < 0) i = lanes.push([]) - 1; lanes[i].push(c); }
+    lanes.forEach((l, i) => capRows.push({ type: 'cap', label: i ? '' : '💬 Captions', blocks: l.map(c => ({ c, s: c.start, e: c.end, text: c.words.map(w => w.t).join(' '), on: capSel.id === c.id })) }));
+    const c = captions.find(x => x.id === capSel.id);
+    if (c) capRows.push({ type: 'word', label: '   ↳ words', blocks: c.words.map((w, i) => ({ c, i, s: w.s, e: w.e, text: w.t, on: capSel.word === i })) });
+  }
   allTracks().forEach(t => { if (!owners.has(t.owner)) owners.set(t.owner, []); owners.get(t.owner).push(t); });
-  const out = [...owners.entries()].map(([o, ts]) => ({ type: 'obj', id: o, label: o === 'film' ? 'Film / Post FX' : (byId(o)?.name || o), frames: [...new Set(ts.flatMap(t => t.k.map(k => k.f)))].sort((a, b) => a - b) }));
+  const out = [...capRows, ...[...owners.entries()].map(([o, ts]) => ({ type: 'obj', id: o, label: o === 'film' ? 'Film / Post FX' : (byId(o)?.name || o), frames: [...new Set(ts.flatMap(t => t.k.map(k => k.f)))].sort((a, b) => a - b) }))];
   out.push({ type: 'cuts', label: 'Camera cuts', frames: cuts.map(c => c.f) });
   overlays.slice().sort((a, b) => b.order - a.order).forEach(c => out.push({ type: 'overlay', id: c.id, label: '▣ ' + c.name, c }));
   audioClips.forEach(a => out.push({ type: 'audio', id: a.id, label: '♪ ' + a.name, a }));
@@ -52,12 +61,19 @@ function draw() {
   ctx.strokeStyle = '#2d313b'; ctx.fillStyle = '#8b92a3';
   for (let f = Math.ceil(app.start / step) * step; f <= app.end; f += step) { const x = fx(f); if (x < LW) continue; ctx.beginPath(); ctx.moveTo(x, RULER - 6); ctx.lineTo(x, h); ctx.stroke(); ctx.fillText(f, x + 3, 9); }
   // rows
-  const R = rows(); R.forEach((r, i) => {
+  const R = rows(); ctx.save(); ctx.beginPath(); ctx.rect(0, RULER, w, h - RULER); ctx.clip(); R.forEach((r, i) => {
     const y = RULER + i * RH - (draw.sy || 0); if (y > h) return;
     ctx.fillStyle = i % 2 ? '#1b1e25' : '#1e2128'; ctx.fillRect(0, y, w, RH);
     if (r.type === 'obj' && app.selected?.metadata?.id === r.id) { ctx.fillStyle = 'rgba(255,154,46,.12)'; ctx.fillRect(0, y, w, RH); }
     ctx.fillStyle = r.type === 'cuts' ? '#6ac' : '#c9cedb'; ctx.fillText(r.label.slice(0, 22), 8, y + RH / 2);
-    if (r.type === 'audio' || r.type === 'overlay') {
+    if (r.type === 'cap' || r.type === 'word') {
+      for (const bl of r.blocks) {
+        const x0 = Math.max(LW, fx(bl.s)), x1 = fx(bl.e); if (x1 <= LW) continue;
+        ctx.fillStyle = r.type === 'cap' ? '#2f6f9f' : '#8a6d2f'; ctx.fillRect(x0 + 0.5, y + 2, Math.max(3, x1 - x0 - 1), RH - 4);
+        ctx.save(); ctx.beginPath(); ctx.rect(x0, y, Math.max(3, x1 - x0), RH); ctx.clip(); ctx.fillStyle = '#fff'; ctx.fillText(bl.text, x0 + 4, y + RH / 2); ctx.restore();
+        if (bl.on) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.strokeRect(x0 + 0.5, y + 2, Math.max(3, x1 - x0 - 1), RH - 4); ctx.lineWidth = 1; }
+      }
+    } else if (r.type === 'audio' || r.type === 'overlay') {
       const clip = r.a || r.c, au = r.type === 'audio', s0 = clip.start, e0 = au ? clipEnd(clip) : clip.end, x0 = Math.max(LW, fx(s0)), x1 = fx(e0), isSel = selection.id === clip.id;
       ctx.fillStyle = (au ? clip.mute || audioTrack.mute : !clip.visible || !overlayTrack.visible) ? '#3a3f4b' : au ? '#3f7a58' : '#7a5f9a';
       ctx.fillRect(x0, y + 2, Math.max(4, x1 - x0), RH - 4);
@@ -68,6 +84,7 @@ function draw() {
       ctx.save(); ctx.translate(x, y + RH / 2); ctx.rotate(Math.PI / 4); ctx.fillStyle = s ? '#fff' : r.type === 'cuts' ? '#4aa3d9' : '#ff9a2e'; ctx.fillRect(-4, -4, 8, 8); ctx.restore();
     });
   });
+  ctx.restore();
   ctx.fillStyle = '#20232b'; ctx.fillRect(0, 0, LW, RULER);
   // loop range markers + playhead
   const px = fx(app.frame); ctx.strokeStyle = '#ff4d4d'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke(); ctx.lineWidth = 1;
@@ -79,6 +96,11 @@ function hit(e) {
   const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
   if (y < RULER || x < LW) return { x, y, ruler: y < RULER };
   const i = Math.floor((y - RULER + (draw.sy || 0)) / RH), row = draw.rows?.[i];
+  if (row && (row.type === 'cap' || row.type === 'word')) {
+    const bl = row.blocks.find(b => x >= fx(b.s) - 4 && x <= fx(b.e) + 4 && x >= fx(b.s) - 1 && x <= fx(b.e) + 1) || row.blocks.find(b => x >= fx(b.s) - 4 && x <= fx(b.e) + 4);
+    if (bl) { const w = fx(bl.e) - fx(bl.s), edge = Math.min(6, w / 4); return { x, y, row, block: bl, bar: x - fx(bl.s) < edge ? 'L' : fx(bl.e) - x < edge ? 'R' : 'M' }; }
+    return { x, y, row: null };
+  }
   if (row && (row.type === 'audio' || row.type === 'overlay')) { const c = row.a || row.c, e = row.type === 'audio' ? clipEnd(c) : c.end, xs = fx(c.start), xe = fx(e); if (x >= xs - 4 && x <= xe + 4) return { x, y, row, bar: Math.abs(x - xs) < 6 ? 'L' : Math.abs(x - xe) < 6 ? 'R' : 'M', clip: c }; }
   if (!row || !row.frames) return { x, y, row };
   const f = row.frames.find(f => Math.abs(fx(f) - x) < 6); return { x, y, row, f };
@@ -103,11 +125,16 @@ export function initTimelineUI() {
     el('button', { text: 'Graph', onclick: () => openGraph() }),
     el('button', { text: '＋', title: 'Zoom in', onclick: () => { zoom = Math.min(16, zoom * 1.5); draw(); } }), el('button', { text: '－', onclick: () => { zoom = Math.max(1, zoom / 1.5); scroll = 0; draw(); } }));
   const sync = () => { if (document.activeElement !== fr) fr.value = Math.round(app.frame); start.value = app.start; end.value = app.end; fps.value = app.fps; draw(); };
-  ['frame', 'keys', 'range', 'selection', 'clips', 'audio', 'overlays', 'clip-selection'].forEach(e => bus.on(e, sync)); new ResizeObserver(draw).observe(cv); sync();
+  ['frame', 'keys', 'range', 'selection', 'clips', 'audio', 'overlays', 'clip-selection', 'captions', 'caption-selection'].forEach(e => bus.on(e, sync)); new ResizeObserver(draw).observe(cv); sync();
 
   cv.addEventListener('pointerdown', e => {
     cv.setPointerCapture(e.pointerId); const h = hit(e);
     if (h.ruler || (h.x >= LW && !h.row)) { drag = { type: 'scrub' }; go(Math.max(0, Math.round(fromX(h.x)))); return; }
+    if (h.block) {
+      const bl = h.block; if (h.row.type === 'cap') { selectCaption(bl.c.id); drag = { type: 'cap', c: bl.c, mode: h.bar, x0: fromX(h.x), s0: bl.c.start, e0: bl.c.end, words: bl.c.words.map(w => ({ s: w.s, e: w.e })) }; }
+      else { selectCaption(bl.c.id, bl.i); drag = { type: 'word', c: bl.c, i: bl.i, mode: h.bar, x0: fromX(h.x), s0: bl.s, e0: bl.e }; }
+      draw(); return;
+    }
     if (h.row?.type === 'obj' && h.x < LW) { select(byId(h.row.id)); return; }
     if (h.f !== undefined) {
       const kid = keyId(h.row.id || 'cuts', h.f); if (!e.shiftKey && !sel_.has(kid)) sel_.clear(); sel_.add(kid);
@@ -120,12 +147,26 @@ export function initTimelineUI() {
     if (!drag) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left;
     if (drag.type === 'scrub') go(Math.max(0, Math.round(fromX(x))));
     else if (drag.type === 'bar') dragBar(fromX(x));
+    else if (drag.type === 'cap') {
+      const d = Math.round(fromX(x) - drag.x0), c = drag.c;
+      c.words.forEach((w, i) => Object.assign(w, drag.words[i])); c.start = drag.s0; c.end = drag.e0;   // always re-apply from the drag start (no rounding drift)
+      if (drag.mode === 'M') { const s = Math.max(0, drag.s0 + d); setClipRange(c, s, s + drag.e0 - drag.s0); }
+      else if (drag.mode === 'L') setClipRange(c, Math.min(drag.e0 - 1, drag.s0 + d), drag.e0);
+      else setClipRange(c, drag.s0, Math.max(drag.s0 + 1, drag.e0 + d));
+    }
+    else if (drag.type === 'word') {
+      const d = Math.round(fromX(x) - drag.x0), len = drag.e0 - drag.s0;
+      if (drag.mode === 'M') { const s = Math.max(0, drag.s0 + d); setWord(drag.c, drag.i, { start: s, end: s + len }); }
+      else if (drag.mode === 'L') setWord(drag.c, drag.i, { start: Math.min(drag.e0 - 1, drag.s0 + d) });
+      else setWord(drag.c, drag.i, { end: Math.max(drag.s0 + 1, drag.e0 + d) });
+    }
     else if (drag.type === 'keys') { const d = Math.round(fromX(x) - drag.start) - drag.moved; if (d) { moveSel(d); drag.moved += d; } }
   });
   cv.addEventListener('pointerup', () => { drag = null; });
   cv.addEventListener('dblclick', e => { const h = hit(e); if (h.f !== undefined) go(h.f); });
-  cv.addEventListener('wheel', e => { e.preventDefault(); if (e.ctrlKey) { zoom = Math.min(16, Math.max(1, zoom * (e.deltaY < 0 ? 1.15 : 0.87))); } else scroll = Math.max(0, scroll + e.deltaY); draw(); }, { passive: false });
-  addEventListener('keydown', e => { if ((e.key === 'Delete' || e.key === 'Backspace') && e.target === cv) delSel(); });
+  cv.addEventListener('wheel', e => { e.preventDefault(); const over = RULER + (draw.rows?.length || 0) * RH - cv.clientHeight;
+    if (e.ctrlKey) { zoom = Math.min(16, Math.max(1, zoom * (e.deltaY < 0 ? 1.15 : 0.87))); } else if (over > 0 && e.clientX - cv.getBoundingClientRect().left < LW) draw.sy = Math.min(over + RH, Math.max(0, (draw.sy || 0) + e.deltaY)); else scroll = Math.max(0, scroll + e.deltaY); draw(); }, { passive: false });
+  addEventListener('keydown', e => { if ((e.key === 'Delete' || e.key === 'Backspace') && e.target === cv) { if (!sel_.size && capSel.id) removeCaption(capSel.id); else delSel(); } });
   cv.tabIndex = 0;
 }
 

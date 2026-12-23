@@ -4,7 +4,7 @@ import { app, bus, status } from '../../core/app.js';
 import { el, row, hint, button, select } from '../../core/dom.js';
 import { registerPanel } from '../shell.js';
 import { SLOTS, itemById, itemsOf, defaultColors, SKINS, OUTFITS, rootOf, outfitState, ensureState, equip, unequip, setColor, setSkin, clearAll, applyOutfit,
-  keyPath, hasKey, unkeyPath, keyAll, fieldPaths } from '../../clothes/outfit.js';
+  keyPath, hasKey, unkeyPath, keyAll, fieldPaths, setOffset, OFFSETS } from '../../clothes/outfit.js';
 import { renderThumb } from '../../clothes/thumb.js';
 
 const wrap = fn => (...a) => { try { return fn(...a); } catch (e) { status(e.message, true); } };
@@ -69,7 +69,15 @@ registerPanel({ id: 'wd-worn', title: 'Worn items & colours', tab: ['Wardrobe'],
         button('✕', wrap(() => { unequip(need(), s.id, { key: app.autoKey }); refreshAll(); }), { title: 'Take off' }));
       const pick = el('div', { class: 'f' }); it.colors.forEach(([label], i) => { const inp = el('input', { type: 'color', title: label }); inp.value = cols[i];
         inp.onchange = wrap(() => { setColor(need(), s.id, i + 1, inp.value, { key: app.autoKey }); refreshAll(); }); pick.append(el('span', { text: label, style: { fontSize: '10px', opacity: .8 } }), inp); });
-      p.list.append(head, pick);
+      const fit = el('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: '4px', margin: '2px 0 8px' } });
+      for (const [name, k, label, step] of [['x', 'ox', 'Move X', 0.02], ['y', 'oy', 'Move Y', 0.02], ['z', 'oz', 'Move Z', 0.02], ['scale', 's', 'Size', 0.05], ['rx', 'rx', 'Tilt', 5], ['ry', 'ry', 'Turn', 5], ['rz', 'rz', 'Roll', 5]]) {
+        const inp = el('input', { type: 'number', step, class: 'tiny', style: { width: '100%' } }); inp.value = +Number(st[`${s.id}_${k}`] ?? OFFSETS[k]).toFixed(3);
+        inp.onchange = wrap(() => { setOffset(need(), s.id, { [name]: inp.value }, { key: app.autoKey }); refreshAll(); });
+        fit.append(el('label', { style: { fontSize: '10px', opacity: .8 } }, el('div', { text: label }), inp));
+      }
+      fit.append(button('Reset fit', wrap(() => { setOffset(need(), s.id, { reset: true }, { key: app.autoKey }); refreshAll(); }), { title: 'Back to the default fit' }),
+        button('◆ Key fit', wrap(() => { const r = need(); for (const k of Object.keys(OFFSETS)) keyPath(r, `${s.id}_${k}`, r.metadata.outfit[`${s.id}_${k}`]); bus.emit('keys'); refreshAll(); }), { title: 'Key position, rotation and size at the playhead' }));
+      p.list.append(head, pick, fit);
     }
     if (!n) p.list.append(hint('Nothing worn yet — pick an outfit or an item above.'));
   } });

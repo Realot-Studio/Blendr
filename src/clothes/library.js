@@ -14,9 +14,19 @@ const bow = (b, pos, s, col, knot, rot = [0, 0, 0]) => { b.add(BOW, { pos, scl: 
 const spike = (b, col, [x, y, z], len, w, tilt = 0.35, k = 0) => { const l = Math.hypot(x, z) || 1; b.add(CN, { pos: [x, y + len * 0.7, z], scl: [w, len, w], rot: [(z / l) * tilt, 0, -(x / l) * tilt], color: col, k }); };
 
 /* ------------------------------------------------------------------ HAIR (head frame) */
+/** Superellipse dome (exponent 4 from top to bottom, round seen from above), from the crown down to height cos(rim). */
+function dome(seg, rings, rim) {
+  const p = [], n = [], i = [], low = Math.cos(rim), phMax = Math.acos(Math.sign(low) * low * low);
+  for (let r = 0; r <= rings; r++) {
+    const ph = (r / rings) * phMax, rho = Math.sqrt(Math.max(0, Math.sin(ph))), y = Math.sign(Math.cos(ph)) * Math.sqrt(Math.abs(Math.cos(ph)));
+    for (let s = 0; s <= seg; s++) { const th = (s / seg) * TAU, c = Math.cos(th), sn = Math.sin(th); p.push(rho * c, y, rho * sn); const nn = [rho ** 3 * c, y ** 3, rho ** 3 * sn], l = Math.hypot(...nn) || 1; n.push(nn[0] / l, nn[1] / l, nn[2] / l); }
+  }
+  for (let r = 0; r < rings; r++) for (let s = 0; s < seg; s++) { const a = r * (seg + 1) + s, b = a + seg + 1; i.push(a, b, a + 1, a + 1, b, b + 1); }
+  return { p, n, i };
+}
 function cap(b, col, o, { r = 0.6, y = 0.02, rim = 0.6 * PI, front = 0.42, k = 0, d = 1 } = {}) {
   const top = o.dims.head.h / 2;
-  const g = clip(sphere(22, 14, rim), ([x, yy, z]) => !(z > 0.22 && yy < front));
+  const g = clip(dome(28, 16, rim), ([x, yy, z]) => !(z > 0.22 && yy < front));
   b.add(g, { pos: [0, y, 0], scl: [r, Math.max(r * 0.95, top + 0.07 - y), r * d], color: col, k, ck: 0.12 });
 }
 function bangs(b, col, o, { y = 0.3, z = 0.5, n = 5, w = 0.2, len = 0.2, k = 0.05, side = 0 }) {
@@ -114,7 +124,7 @@ const FACE = [
   ['shades', 'Sunglasses', 'u', [['Frame', '#141418'], ['Lens', '#2b2f4a']], (o, [c1, c2]) => { const b = B(), z = FZ(o); for (const s of [-1, 1]) { b.add(BX, { pos: [s * 0.21, EY, z + 0.005], scl: [0.16, 0.115, 0.016], color: c2, k: 0.0 }); b.add(BX, { pos: [s * 0.21 - s * 0.06, EY + 0.04, z + 0.02], scl: [0.04, 0.02, 0.004], color: '#8aa0ff', k: 0.3 }); for (const [dx, dy, w, h] of [[0, 0.12, 0.17, 0.014], [0, -0.115, 0.17, 0.014], [-0.17, 0, 0.014, 0.12], [0.17, 0, 0.014, 0.12]]) b.add(BX, { pos: [s * 0.21 + dx, EY + dy, z + 0.005], scl: [w, h, 0.018], color: c1 }); }
     b.add(BX, { pos: [0, EY + 0.08, z], scl: [0.05, 0.02, 0.016], color: c1 }); temples(b, z, c1); return { head: b }; }],
   ['glasses_heart', 'Heart Glasses', 'f', [['Frame', '#ff4f9a']], (o, [c1]) => { const b = B(), z = FZ(o); for (const s of [-1, 1]) { const p = heartOutline(0.3, 28).map(([x, y]) => [s * 0.21 + x, EY + y * 0.95 + 0.0, z]); p.push(p[0]); b.add(tube(p, 0.014, 5), { color: c1 }); } b.add(BX, { pos: [0, EY + 0.06, z], scl: [0.04, 0.012, 0.012], color: c1 }); temples(b, z, c1); return { head: b }; }],
-  ['mask', 'Face Mask', 'u', [['Mask', '#e8f1f7'], ['Loops', '#c5d5e0']], (o, [c1, c2]) => { const b = B(), z = FZ(o) - 0.005; b.add(clip(band(0.5, 0.5, 30, 2.4), ([x, y, zz]) => zz > 0.05), { pos: [0, -0.26, -0.02], scl: [0.505, 0.17, 0.5], color: c1, ck: 0.03 });
+  ['mask', 'Face Mask', 'u', [['Mask', '#e8f1f7'], ['Loops', '#c5d5e0']], (o, [c1, c2]) => { const b = B(), z = FZ(o) - 0.005; b.add(clip(band(1, 1, 40, 4), ([x, y, zz]) => zz > 0.05), { pos: [0, -0.26, 0], scl: [0.522, 0.17, z + 0.012], color: c1, ck: 0.03 });
     for (const y of [-0.2, -0.27, -0.34]) b.add(BX, { pos: [0, y, z + 0.015], scl: [0.4, 0.004, 0.006], color: shade2(c1, -0.12) });
     for (const s of [-1, 1]) b.add(tube([[s * 0.5, -0.2, 0.3], [s * 0.54, -0.05, 0.05], [s * 0.54, 0.0, -0.2]], 0.008, 4), { color: c2 }); return { head: b }; }],
 ];
@@ -137,6 +147,17 @@ const NECK = [
   ['pearls', 'Pearl Necklace', 'f', [['Pearls', '#f6efe6'], ['Clasp', '#f2c14e']], (o, [c1, c2]) => { const b = B(); const p = neckU(o, 0.3, 0.27, 20); for (const q of p) b.add(S8, { pos: q, scl: [0.024, 0.024, 0.024], color: c1, k: 0.1 }); b.add(S8, { pos: p[p.length - 11], scl: [0.04, 0.04, 0.04], color: c2 }); return { torso: b }; }],
   ['heart_pendant', 'Heart Pendant', 'f', [['Chain', '#e9d6a0'], ['Heart', '#ff4f8a']], (o, [c1, c2]) => { const b = B(), t = o.dims.torso.h / 2, zf = o.dims.torso.d / 2 + 0.035; b.add(tube(neckU(o, 0.3), 0.009, 5), { color: c1 }); b.add(HEART, { pos: [0, t - 0.4, zf], scl: [0.055, 0.055, 0.03], color: c2, k: 0.1 }); return { torso: b }; }],
 ];
+/** Cape cloth: hangs down from (0,0,0), flares from 0.72 to 1.26 wide, with soft folds. inset moves it toward the body (lining). */
+function capeSheet(inset, cols = 24, rows = 16) {
+  const p = [], n = [], i = [], at = (u, v) => [u * (0.36 + 0.27 * v), -1.35 * v, inset - 0.02 + u * u * 0.035 * (1 - v) - (0.022 + 0.022 * Math.sin(u * 9)) * v];
+  for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) {
+    const u = c / cols * 2 - 1, v = r / rows, P = at(u, v), a = at(u + 0.01, v), d = at(u, v + 0.01), du = a.map((x, k) => x - P[k]), dv = d.map((x, k) => x - P[k]);
+    const nn = [du[1] * dv[2] - du[2] * dv[1], du[2] * dv[0] - du[0] * dv[2], du[0] * dv[1] - du[1] * dv[0]], l = Math.hypot(...nn) || 1;
+    p.push(...P); n.push(nn[0] / l, nn[1] / l, nn[2] / l);
+  }
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const a = r * (cols + 1) + c, b = a + cols + 1; i.push(a, b, a + 1, a + 1, b, b + 1); }
+  return { p, n, i };
+}
 const BACK = [
   ['backpack', 'Backpack', 'u', [['Bag', '#3a6ea5'], ['Trim', '#f2f2f2']], (o, [c1, c2]) => { const b = B(), t = o.dims.torso.h / 2, zb = -o.dims.torso.d / 2; b.add(box(), { pos: [0, 0.0, zb - 0.16], scl: [0.36, 0.4, 0.15], color: c1, ck: 0.05 }); b.add(box(), { pos: [0, -0.12, zb - 0.33], scl: [0.28, 0.16, 0.04], color: c2, k: -0.05 }); b.add(BX, { pos: [0, 0.2, zb - 0.33], scl: [0.2, 0.012, 0.012], color: c2 }); b.add(S8, { pos: [0, 0.4, zb - 0.16], scl: [0.07, 0.03, 0.05], color: c2 });
     for (const s of [-1, 1]) b.add(tube([[s * 0.22, 0.3, zb - 0.02], [s * 0.26, t + 0.03, -0.02], [s * 0.27, t - 0.06, 0.12], [s * 0.26, t - 0.4, zb + 0.5 + 0.02], [s * 0.26, -0.3, zb + 0.4]], 0.028, 5), { color: shade2(c1, -0.25) }); return { torso: b }; }],
@@ -145,8 +166,12 @@ const BACK = [
   ['angel_wings', 'Angel Wings', 'u', [['Feathers', '#f6f6fb'], ['Tips', '#bfd8ff']], (o, [c1, c2]) => { const b = B(), zb = -o.dims.torso.d / 2 - 0.05;
     for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const len = 0.95 - i * 0.07, a = 0.5 + i * 0.16; b.add(S, { pos: [s * (0.2 + i * 0.13 + 0.12), 0.34 - i * 0.07 + len * 0.1, zb - 0.1 - i * 0.012], scl: [0.07, len * 0.5, 0.025], rot: [0, 0, -s * (a * 0.5)], color: i > 3 ? c2 : c1, k: i * 0.015, ck: 0.05 }); }
     for (const s of [-1, 1]) b.add(S, { pos: [s * 0.2, 0.3, zb - 0.05], scl: [0.14, 0.22, 0.05], rot: [0, 0, -s * 0.3], color: c1 }); return { torso: b }; }],
-  ['cape', 'Hero Cape', 'u', [['Cape', '#c4262e'], ['Clasp', '#f2c14e']], (o, [c1, c2]) => { const b = B(), t = o.dims.torso.h / 2, zb = -o.dims.torso.d / 2; b.add(clip(band(0.5, 0.78, 26, 3.4), ([x, y, z]) => z < -0.1), { pos: [0, 0.0, 0.0], scl: [0.56, 0.7, 0.34], color: c1, ck: 0.05 }); b.add(clip(band(0.5, 0.78, 26, 3.4), ([x, y, z]) => z < -0.1), { pos: [0, -0.0, -0.02], scl: [0.545, 0.7, 0.33], color: shade2(c1, -0.35) });
-    for (const s of [-1, 1]) b.add(S8, { pos: [s * 0.22, t - 0.03, 0.2], scl: [0.04, 0.04, 0.04], color: c2 }); b.add(tube([[-0.22, t - 0.03, 0.2], [0, t - 0.06, 0.26], [0.22, t - 0.03, 0.2]], 0.008, 4), { color: c2 }); return { torso: b }; }],
+  ['cape', 'Hero Cape', 'u', [['Cape', '#c4262e'], ['Clasp', '#f2c14e']], (o, [c1, c2]) => { const b = B(), t = o.dims.torso.h / 2, zb = -o.dims.torso.d / 2, zf = -zb;
+    // hangs from the neck behind the back, swung 25° away from the body around the neck line
+    const neck = [0, t - 0.02, zb - 0.015], swing = [25 * PI / 180, 0, 0];
+    b.add(capeSheet(0), { pos: neck, rot: swing, color: c1, ck: 0.05 }); b.add(capeSheet(0.012), { pos: neck, rot: swing, color: shade2(c1, -0.35) });
+    for (const s of [-1, 1]) { b.add(tube([[s * 0.34, t - 0.02, zb - 0.02], [s * 0.37, t + 0.015, 0], [s * 0.26, t - 0.01, zf + 0.02]], 0.035, 6), { color: c1 }); b.add(S8, { pos: [s * 0.26, t - 0.02, zf + 0.04], scl: [0.045, 0.045, 0.03], color: c2 }); }
+    b.add(tube([[-0.26, t - 0.02, zf + 0.04], [0, t - 0.09, zf + 0.05], [0.26, t - 0.02, zf + 0.04]], 0.009, 4), { color: c2 }); return { torso: b }; }],
   ['cat_tail', 'Cat Tail', 'u', [['Fur', '#2a2a32'], ['Tip', '#ff8ab8']], (o, [c1, c2]) => { const b = B(), zb = -o.dims.torso.d / 2; b.add(tube([[0, -0.4, zb], [0, -0.45, zb - 0.28], [0.06, -0.2, zb - 0.45], [0.14, 0.12, zb - 0.42], [0.2, 0.36, zb - 0.3]], t => 0.05 * (1 - 0.2 * t) + 0.01, 8), { color: c1, ck: 0.06 }); b.add(S8, { pos: [0.2, 0.37, zb - 0.3], scl: [0.06, 0.06, 0.06], color: c2 }); return { torso: b }; }],
 ];
 const WAIST = [

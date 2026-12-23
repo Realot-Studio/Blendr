@@ -4,7 +4,8 @@ import { el, row, hint, button, select, numberInput, textInput } from '../../cor
 import { registerPanel } from '../shell.js';
 import { MOVES, cameraMove } from '../../anim/moves.js';
 import { propTypes, addProp, scatter, addWater } from '../../scene/props.js';
-import { addTitle, addCaption } from '../../scene/titles.js';
+import { addTitle } from '../../scene/titles.js';
+import { addCaptionClip } from '../../captions/captions.js';
 import { addKey, go, setRange } from '../../anim/tracks.js';
 import { duplicateArray } from '../../scene/objects.js';
 import { kindOf, byId } from '../../scene/registry.js';
@@ -33,7 +34,7 @@ registerPanel({ id: 'movie-start', title: 'Movie maker · start here', tab: ['Mo
       el('h4', { text: '4 · Add dialogue or a title' }),
       row('Speaker', textInput(st.speaker, v => (st.speaker = v))), row('Dialogue', textInput(st.dialogue, v => (st.dialogue = v))),
       row('Caption duration (seconds)', numberInput(st.captionSeconds, v => (st.captionSeconds = v), { min: 1, max: 60, step: 1 })),
-      button('Add dialogue caption at current frame', wrap(() => { const text = `${st.speaker.trim() ? st.speaker.trim() + ': ' : ''}${st.dialogue.trim()}`; if (!st.dialogue.trim()) throw new Error('Write the dialogue first'); const start = Math.round(app.frame), end = start + Math.max(1, Math.round(st.captionSeconds * app.fps)); addCaption({ text, start, end }); })),
+      button('Add dialogue caption at current frame', wrap(() => { const text = `${st.speaker.trim() ? st.speaker.trim() + ': ' : ''}${st.dialogue.trim()}`; if (!st.dialogue.trim()) throw new Error('Write the dialogue first'); const start = Math.round(app.frame), end = start + Math.max(1, Math.round(st.captionSeconds * app.fps)); addCaptionClip({ text, start, end }); })),
       row('Movie title', textInput(st.title, v => (st.title = v))), row('Title duration (seconds)', numberInput(st.titleSeconds, v => (st.titleSeconds = v), { min: 1, max: 60, step: 1 })),
       button('Add title card at current frame', wrap(() => { const start = Math.round(app.frame), end = start + Math.max(1, Math.round(st.titleSeconds * app.fps)); addTitle({ text: st.title, subtitle: app.projectName, start, end }); })),
       el('h4', { text: '5 · Choose a lighting mood' }),
@@ -80,7 +81,7 @@ registerPanel({ id: 'titles', title: 'Titles, captions & transitions', tab: ['Mo
     b.append(row('Text', textInput(st.text, v => (st.text = v))), row('Subtitle', textInput(st.sub, v => (st.sub = v))), row('Frames', numberInput(st.start, v => (st.start = v), { step: 1 }), numberInput(st.end, v => (st.end = v), { step: 1 })));
     b.append(row('',
       button('Title card', wrap(() => addTitle({ text: st.text, subtitle: st.sub, start: st.start, end: st.end }))),
-      button('Caption', wrap(() => addCaption({ text: st.text, start: st.start, end: st.end })) )));
+      button('Caption', wrap(() => addCaptionClip({ text: st.text, start: st.start, end: st.end })) )));
     b.append(el('h4', { text: 'Transitions (on current frame)' }),
       row('', button('Fade out', () => { addKey('film', '', 'fade', app.frame - 12, 0); addKey('film', '', 'fade', app.frame, 1); }), button('Fade in', () => { addKey('film', '', 'fade', app.frame, 1); addKey('film', '', 'fade', app.frame + 12, 0); }), button('Dip to black', () => { const f = app.frame; [[-12, 0], [0, 1], [12, 0]].forEach(([d, v]) => addKey('film', '', 'fade', f + d, v)); }), button('Bars in', () => { addKey('film', '', 'bars', app.frame, 0); addKey('film', '', 'bars', app.frame + 18, 0.12); })));
   } });

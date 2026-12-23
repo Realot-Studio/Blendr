@@ -12,6 +12,7 @@ import { layoutViewport } from '../../engine/engine.js';
 import { listScenes, createScene, duplicateScene, deleteScene, openScene, saveCurrentScene } from '../../project/scenes.js';
 import { applyPerformanceSettings, performanceSettings } from '../../engine/performance.js';
 import { runScript } from '../../api/api.js';
+import { culling } from '../../render/culling.js';
 
 const wrap = fn => async (...a) => { try { await fn(...a); } catch (e) { status(e.message, true); console.error(e); } };
 
@@ -38,6 +39,11 @@ registerPanel({ id: 'render', title: 'Render', tab: ['Render'],
     b.append(row('Range', numberInput(app.start, v => setRange(v, app.end), { step: 1 }), numberInput(app.end, v => setRange(app.start, v), { step: 1 })), row('Bitrate (Mbps)', numberInput(app.quality, v => (app.quality = v), { step: 1, min: 1 })));
     b.append(row('', button('Still PNG', wrap(renderStill)), button('PNG sequence (.zip)', wrap(renderPNGSequence))),
       hint('Video export always renders the timeline frame by frame. Viewport FPS drops never skip or duplicate frames.'));
+    b.append(el('h4', { text: 'Camera-only rendering' }),
+      row('Render only what the camera sees', checkbox(culling.enabled, v => (culling.enabled = v))),
+      row('Keep shadows from off-screen objects', checkbox(culling.keepShadows, v => (culling.keepShadows = v))),
+      row('Safety margin', numberInput(culling.margin, v => (culling.margin = Math.min(1, Math.max(0, v))), { step: 0.05, min: 0, max: 1 })),
+      hint('Skips off-screen effects while rendering. Turn “keep shadows” off to also skip off-screen objects in shadow maps (faster, but their shadows disappear).'));
     b.append(el('h4', { text: 'Frame-exact video export' }));
     let preset = 'standard', format = 'mp4';
     const options = () => ({ preset, format });

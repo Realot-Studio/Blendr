@@ -23,6 +23,8 @@ import { solveLive } from './rig/ik.js';
 import './ui/panels/index.js';
 import './sequencer/sequencer.js';
 import './audio/audio.js';
+import { initTitles } from './scene/titles.js';
+import { initCaptionPreview } from './captions/preview.js';
 import { initHistory } from './core/history.js';
 import { initScenes } from './project/scenes.js';
 import { restoreMcpConnection } from './mcp/bridge.js';
@@ -34,6 +36,7 @@ async function boot() {
   initEnvironment(); app.groundId = ground.metadata.id;
   initVfx(); initFilm(); initSelection(); initGizmos();
   buildShell(); initOutliner(); initToolbar(); initMenus(); initPicking(); initTimelineUI();
+  initCaptionPreview(); initTitles();
   hooks.defaultScene = buildDefaultScene;
   await initScenes();
   await clearStaleExportMarker();

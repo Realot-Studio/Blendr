@@ -6,7 +6,8 @@ import { PRIMITIVES, addPrimitive, addEmpty, addGroup, duplicate, disposeNode } 
 import { createLight, threePoint, LIGHTING_PRESETS, applyLighting } from '../scene/lights.js';
 import { createCamera, cameraFromView } from '../scene/cameras.js';
 import { FX_TYPES, createFx } from '../scene/particles.js';
-import { addTitle, addCaption } from '../scene/titles.js';
+import { addTitle } from '../scene/titles.js';
+import { addCaptionClip } from '../captions/captions.js';
 import { propTypes, addProp, addWater } from '../scene/props.js';
 import { loadDefaultCharacter, autoRigCharacter } from '../scene/character.js';
 import { importModelFile } from '../scene/importers.js';
@@ -31,7 +32,7 @@ export function initMenus() {
     ...Object.keys(FX_TYPES).map(k => [k[0].toUpperCase() + k.slice(1), () => createFx(k)]),
     'Character', ['Default character', () => loadDefaultCharacter()], ['Default character + rig', () => loadDefaultCharacter({ rig: true })]]);
   addMenu('Rig', [['New armature', () => createArmature()], ['Auto-rig character', () => { const s = app.selected; if (s) autoRigCharacter(s); else status('Select the character root', true); }]]);
-  addMenu('Movie', [['Title card', () => addTitle()], ['Caption', () => addCaption()], 'Props', ...propTypes.map(p => [p, () => addProp(p)]), ['Water', () => addWater()],
+  addMenu('Movie', [['Title card', () => addTitle()], ['Caption', () => addCaptionClip()], 'Props', ...propTypes.map(p => [p, () => addProp(p)]), ['Water', () => addWater()],
     'Lighting', ...Object.keys(LIGHTING_PRESETS).map(k => [k.replace('_', ' '), () => applyLighting(k)])]);
   addMenu('View', [['Camera view (0)', () => setCameraView(!app.camView)], ['Toggle grid', toggleGrid], ['Frame start', () => go(app.start)]]);
   $('#fileModel').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) { try { await importModelFile(fs[0], fs); } catch (err) { status(err.message, true); } } };

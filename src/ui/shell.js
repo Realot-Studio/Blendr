@@ -2,7 +2,7 @@
 import { app, bus, status } from '../core/app.js';
 import { $, el } from '../core/dom.js';
 
-export const TABS = ['Layout', 'Modeling', 'UV & Texture', 'Animate', 'Rigging', 'Expressions', 'Faces', 'Wardrobe', 'Camera & FX', 'Movie', 'Render', 'Assets', 'Library', 'Scenes', 'Script', 'MCP'];
+export const TABS = ['Layout', 'Modeling', 'UV & Texture', 'Animate', 'Rigging', 'Expressions', 'Faces', 'Wardrobe', 'Camera & FX', 'Movie', 'Captions', 'Render', 'Assets', 'Library', 'Scenes', 'Script', 'MCP'];
 const panels = []; let current = 'Layout';
 export const registerPanel = p => panels.push({ open: true, ...p });
 export const currentTab = () => current;

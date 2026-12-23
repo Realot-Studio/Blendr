@@ -5,7 +5,8 @@ import { createLight, applyLighting } from '../scene/lights.js';
 import { createCamera, cameraFromView } from '../scene/cameras.js';
 import { createFx } from '../scene/particles.js';
 import { addProp, scatter } from '../scene/props.js';
-import { addTitle, addCaption } from '../scene/titles.js';
+import { addTitle } from '../scene/titles.js';
+import { addCaptionClip } from '../captions/captions.js';
 import { loadDefaultCharacter, autoRigCharacter } from '../scene/character.js';
 import { allEditorNodes, byId } from '../scene/registry.js';
 import { select } from '../scene/selection.js';
@@ -35,12 +36,12 @@ export const Blendr = {
   app, bus,
   add(type, o = {}) { if (PRIMITIVES[type]) return addPrimitive(type, o); if (type === 'empty') return addEmpty(o.name, o.position); if (type === 'group') return addGroup(o.name);
     if (type === 'light' || ['sun', 'point', 'spot'].includes(type)) return createLight(o.type || (type === 'light' ? 'point' : type), o); if (type === 'camera') return createCamera(o);
-    if (type === 'fx') return createFx(o.type || 'rain'); if (type === 'prop') return addProp(o.type, o); if (type === 'character') return loadDefaultCharacter(o); if (type === 'title') return addTitle(o); if (type === 'caption') return addCaption(o); throw new Error('Unknown type ' + type); },
+    if (type === 'fx') return createFx(o.type || 'rain'); if (type === 'prop') return addProp(o.type, o); if (type === 'character') return loadDefaultCharacter(o); if (type === 'title') return addTitle(o); if (type === 'caption') return addCaptionClip(o); throw new Error('Unknown type ' + type); },
   find: n => resolve(n), all: () => allEditorNodes(), select: n => select(resolve(n)), remove: n => disposeNode(resolve(n)), duplicate: n => duplicate(resolve(n)),
   key(n, path, frame, value, interp) { const o = resolve(n); const [sub, p] = path.includes(':') ? path.split(':') : ['', path]; return addKey(o.metadata.id, sub, p, frame, value, interp); },
   go, play, pause, range: setRange, fps: setFps,
   camera: { make: createCamera, fromView: cameraFromView, active: n => setActiveCamera(resolve(n)), cut: (n, f) => cutTo(resolve(n), f), view: setCameraView, move: (n, t, o) => cameraMove(resolve(n), t, o) },
-  lighting: applyLighting, grade: applyGrade, title: addTitle, caption: addCaption, scatter, autoRig: n => autoRigCharacter(resolve(n)),
+  lighting: applyLighting, grade: applyGrade, title: addTitle, caption: addCaptionClip, scatter, autoRig: n => autoRigCharacter(resolve(n)),
   wardrobe: { equip: (n, slot, item, colors, o) => Wd.equip(resolve(n) || app.selected, slot, item, colors, o), unequip: (n, slot, o) => Wd.unequip(resolve(n) || app.selected, slot, o), color: (n, slot, i, c, o) => Wd.setColor(resolve(n) || app.selected, slot, i, c, o), skin: (n, c, o) => Wd.setSkin(resolve(n) || app.selected, c, o), outfit: (n, o, opt) => Wd.applyOutfit(resolve(n) || app.selected, o, opt), animate: (n, steps) => Wd.animateOutfit(resolve(n) || app.selected, steps), clear: (n, o) => Wd.clearAll(resolve(n) || app.selected, o), items: (slot, g) => Wd.listItems(slot, g), outfits: g => Wd.listOutfits(g), get: n => Wd.describe(Wd.rootOf(resolve(n) || app.selected)) },
   face: { attach: (n, preset) => Face.attachFace(resolve(n) || app.selected, { preset }), of: n => Face.faceOf(resolve(n) || app.selected), apply: (n, id, o) => Face.applyPreset(Face.faceOf(resolve(n) || app.selected), id, o), set: (n, path, v, o) => Face.setControl(Face.faceOf(resolve(n) || app.selected), path, v, o), key: (n, what, f) => Face.keyControls(Face.faceOf(resolve(n) || app.selected), what, f), animate: (n, keys) => Face.animateFace(Face.faceOf(resolve(n) || app.selected), keys), presets: () => Face.allPresets().map(p => p.id), remove: n => Face.removeFace(Face.faceOf(resolve(n) || app.selected)) },
   expr: { apply: (n, e, a) => applyExpression(resolve(n), e, a), key: (n, e, f) => keyExpression(resolve(n), e, f) },

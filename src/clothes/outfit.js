@@ -4,10 +4,10 @@
 //  - everything lives as untagged child meshes of the body parts, so editor tools, outliner and saving never see them
 //  - the state is a flat object on root.metadata.outfit ({upper:'tee', upper_c1:'#fff', …, skin:'#f0c5a5'}); every field is a
 //    step-keyable string, exposed to the timeline as resolveBase(root,'outfit'); an evaluator rebuilds whatever changed.
-import { Mesh, VertexData, VertexBuffer, StandardMaterial, DynamicTexture, Texture, Vector3, Color3 } from 'babylon';
+import { Mesh, VertexData, VertexBuffer, StandardMaterial, DynamicTexture, Texture, Vector3, Color3, Matrix, Quaternion } from 'babylon';
 import { app, bus, status, fail } from '../core/app.js';
 import { byId, editorParent, descendants, duplicateHooks } from '../scene/registry.js';
-import { addValueKey, addEvaluator, markDirty, trackOf, hasKeyAt, removeKeyAt, getValue, setValue, go } from '../anim/tracks.js';
+import { addKey, addValueKey, addEvaluator, markDirty, trackOf, hasKeyAt, removeKeyAt, getValue, setValue, go } from '../anim/tracks.js';
 import { registerProjectPart } from '../project/project.js';
 import { SLOTS, ITEMS, itemById, itemsOf, defaultColors, SKINS, OUTFITS, outfitById, slotOf } from './library.js';
 import { paintAtlas, buildGeo, atlasSize, CELL_INDEX, normDims } from './shell.js';
@@ -118,9 +118,13 @@ const disposeMeshes = list => { for (const m of list || []) { try { m.__disposeW
 
 /* ------------------------------------------------------------------ state */
 const NONE = 'none';
+/** Per-slot fine adjustment. x/y/z are fractions of the body part's width (right, up, front), rx/ry/rz degrees, s a size factor.
+ *  Back items turn around the neck, everything else around the middle of its body part. */
+export const OFFSETS = { ox: 0, oy: 0, oz: 0, rx: 0, ry: 0, rz: 0, s: 1 };
 export function ensureState(root) {
   const m = root.metadata; if (!m.outfit) m.outfit = { skin: '' };
   for (const s of SLOTS) { if (m.outfit[s.id] == null) m.outfit[s.id] = NONE; for (let i = 1; i <= 3; i++) if (m.outfit[`${s.id}_c${i}`] == null) m.outfit[`${s.id}_c${i}`] = ''; }
+  for (const s of SLOTS) for (const [k, v] of Object.entries(OFFSETS)) if (m.outfit[`${s.id}_${k}`] == null) m.outfit[`${s.id}_${k}`] = v;
   roots.add(root); return m.outfit;
 }
 const colorsOf = (st, slot, it) => { const d = defaultColors(it); return d.map((c, i) => st[`${slot}_c${i + 1}`] || c); };
@@ -139,6 +143,23 @@ function buildSlot(root, slot) {
     for (const [pk, b] of Object.entries(geo)) { if (!b || b.empty) continue; const part = partNodeOf(root, pk); if (part) meshes.push(accessoryMesh(part, fr[pk], b, `${slot}:${pk}:g`)); }
   }
 }
+/** Apply a slot's offset as a transform on its meshes (cheap enough to animate: nothing is rebuilt). */
+function placeSlot(root, slot) {
+  const st = root.metadata.outfit, o = Object.fromEntries(Object.entries(OFFSETS).map(([k, v]) => [k, Number(st[`${slot}_${k}`] ?? v)]));
+  for (const m of root.__wd?.[slot] || []) {
+    const fr = root.metadata.outfitFrames?.[PART_KEYS.find(k => m.name.split(':')[2] === k)]; if (!fr) continue;
+    const { ax, sg, min, max } = fr, W = max[0] - min[0], d = dimsOf(fr), c = [0, 1, 2].map(q => (min[q] + max[q]) / 2);
+    const pivot = slot === 'back' ? [c[0], c[1] + d.h / 2, c[2] - d.d / 2] : c;
+    const turn = ([x, y, z]) => { // z, then x, then y (positive rx swings the bottom of an item backwards)
+      const [a, b, g] = [o.rx, o.ry, o.rz].map(v => v * Math.PI / 180); let C = Math.cos(g), S = Math.sin(g); [x, y] = [x * C - y * S, x * S + y * C];
+      C = Math.cos(a); S = Math.sin(a); [y, z] = [y * C - z * S, y * S + z * C]; C = Math.cos(b); S = Math.sin(b); [x, z] = [x * C + z * S, -x * S + z * C]; return [x, y, z]; };
+    const toLocal = v => { const l = [0, 0, 0]; for (let q = 0; q < 3; q++) l[ax[q]] = sg[q] * v[q]; return l; };
+    const rows = [0, 1, 2].map(j => toLocal(turn([0, 1, 2].map(q => (ax[q] === j ? sg[q] * o.s : 0)))));
+    const moved = turn(pivot.map(v => v * o.s)), t = toLocal([0, 1, 2].map(q => pivot[q] + [o.ox, o.oy, o.oz][q] * W - moved[q]));
+    const M = Matrix.FromValues(rows[0][0], rows[0][1], rows[0][2], 0, rows[1][0], rows[1][1], rows[1][2], 0, rows[2][0], rows[2][1], rows[2][2], 0, t[0], t[1], t[2], 1);
+    m.rotationQuaternion ||= new Quaternion(); M.decompose(m.scaling, m.rotationQuaternion, m.position);
+  }
+}
 const baseColors = new WeakMap();
 function applySkin(root, hex) {
   for (const k of PART_KEYS) { const p = partNodeOf(root, k), mat = p?.material; if (!mat || !('albedoColor' in mat)) continue;
@@ -148,19 +169,26 @@ function applySkin(root, hex) {
 export function syncOutfit(root, force = false) {
   const st = root.metadata.outfit; if (!st) return;
   const sig = (root.__wdSig ||= {});
-  for (const s of SLOTS) { const v = slotSig(st, s.id); if (force || sig[s.id] !== v) { sig[s.id] = v; try { buildSlot(root, s.id); } catch (e) { console.warn('wardrobe', s.id, e); } } }
+  for (const s of SLOTS) {
+    const v = slotSig(st, s.id), place = Object.keys(OFFSETS).map(k => st[`${s.id}_${k}`]).join(), pk = s.id + '@';
+    let rebuilt = false;
+    if (force || sig[s.id] !== v) { sig[s.id] = v; rebuilt = true; try { buildSlot(root, s.id); } catch (e) { console.warn('wardrobe', s.id, e); } }
+    if (rebuilt || sig[pk] !== place) { sig[pk] = place; placeSlot(root, s.id); }
+  }
   const sk = 'skin|' + (st.skin || ''); if (force || sig.skin !== sk) { sig.skin = sk; applySkin(root, st.skin || ''); }
 }
 addEvaluator(() => { for (const r of roots) { if (r.isDisposed()) { roots.delete(r); continue; } syncOutfit(r); } });
 const refresh = root => { syncOutfit(root); bus.emit('wardrobe', root); bus.emit('transform', root); };
 
 /* ------------------------------------------------------------------ keyframes */
-export const isValidPath = p => p === 'skin' || SLOTS.some(s => p === s.id || /^_c[1-3]$/.test(p.slice(s.id.length)) && p.startsWith(s.id));
+const offsetKey = p => SLOTS.some(s => p.startsWith(s.id + '_') && p.slice(s.id.length + 1) in OFFSETS);
+export const isValidPath = p => p === 'skin' || offsetKey(p) || SLOTS.some(s => p === s.id || /^_c[1-3]$/.test(p.slice(s.id.length)) && p.startsWith(s.id));
 export function keyPath(root, path, value, frame = app.frame, { prev } = {}) {
   if (!isValidPath(path)) fail(`Unknown wardrobe field “${path}”.`);
   const id = root.metadata.id, st = root.metadata.outfit; frame = Math.round(frame); if (value === undefined) value = getValue(st, path);
-  if (!trackOf(id, 'outfit', path) && frame > app.start) addValueKey(id, 'outfit', path, app.start, prev !== undefined ? prev : getValue(st, path));
-  addValueKey(id, 'outfit', path, frame, value);
+  const add = offsetKey(path) ? addKey : addValueKey; // offsets interpolate, items and colours step
+  if (!trackOf(id, 'outfit', path) && frame > app.start) add(id, 'outfit', path, app.start, prev !== undefined ? prev : getValue(st, path));
+  add(id, 'outfit', path, frame, value);
 }
 export const hasKey = (root, path, frame = app.frame) => !!root && hasKeyAt(root.metadata.id, 'outfit', path, frame);
 export const unkeyPath = (root, path, frame = app.frame) => removeKeyAt(root.metadata.id, 'outfit', path, frame);
@@ -195,6 +223,17 @@ export function setColor(target, slot, index, color, { key = false, frame = app.
 export function setSkin(target, color, { key = false, frame = app.frame } = {}) {
   const root = need(target); ensureState(root); setField(root, 'skin', hex(color), key, frame); refresh(root); return describe(root);
 }
+/** Nudge / turn / resize whatever is worn in a slot: {x,y,z,rx,ry,rz,scale}; {reset:true} goes back to the default fit. */
+export function setOffset(target, slot, values = {}, { key = false, frame = app.frame } = {}) {
+  const root = need(target); ensureState(root); if (!slotOf(slot)) fail(`Unknown slot “${slot}”. Slots: ${SLOTS.map(s => s.id).join(', ')}`);
+  const map = { x: 'ox', y: 'oy', z: 'oz', rx: 'rx', ry: 'ry', rz: 'rz', scale: 's' };
+  for (const [name, k] of Object.entries(map)) {
+    let v = values[name] ?? (values.reset ? OFFSETS[k] : undefined); if (v === undefined) continue;
+    v = Number(v); if (!Number.isFinite(v)) fail(`${name} must be a number`); if (k === 's') v = Math.min(4, Math.max(0.1, v));
+    setField(root, `${slot}_${k}`, v, key, frame);
+  }
+  refresh(root); return describe(root);
+}
 export function clearAll(target, { key = false, frame = app.frame } = {}) {
   const root = need(target), st = ensureState(root); for (const s of SLOTS) if (st[s.id] !== NONE) setField(root, s.id, NONE, key, frame); refresh(root); return describe(root);
 }
@@ -225,12 +264,14 @@ export function animateOutfit(target, steps) {
 export function keyAll(target, { frame = app.frame } = {}) {
   const root = need(target), st = ensureState(root); for (const p of fieldPaths()) keyPath(root, p, st[p], frame, { prev: st[p] }); markDirty(); return describe(root);
 }
-export const fieldPaths = () => ['skin', ...SLOTS.flatMap(s => [s.id, `${s.id}_c1`, `${s.id}_c2`, `${s.id}_c3`])];
+export const fieldPaths = () => ['skin', ...SLOTS.flatMap(s => [s.id, `${s.id}_c1`, `${s.id}_c2`, `${s.id}_c3`, ...Object.keys(OFFSETS).map(k => `${s.id}_${k}`)])];
 export function refit(target) { const root = need(target); ensureState(root); framesOf(root, true); syncOutfit(root, true); bus.emit('wardrobe', root); return describe(root); }
 
 export function describe(root) {
   const st = root.metadata.outfit || {}; const out = { character: root.name, skin: st.skin || '(default)', equipped: {} };
-  for (const s of SLOTS) { const id = st[s.id]; if (id && id !== NONE) { const it = itemById(id); out.equipped[s.id] = { item: id, name: it?.name, colors: it ? colorsOf(st, s.id, it) : [] }; } }
+  for (const s of SLOTS) { const id = st[s.id]; if (id && id !== NONE) { const it = itemById(id); out.equipped[s.id] = { item: id, name: it?.name, colors: it ? colorsOf(st, s.id, it) : [] };
+    const off = Object.entries(OFFSETS).filter(([k, v]) => st[`${s.id}_${k}`] != null && st[`${s.id}_${k}`] !== v);
+    if (off.length) out.equipped[s.id].offset = Object.fromEntries(off.map(([k]) => [{ ox: 'x', oy: 'y', oz: 'z', s: 'scale' }[k] || k, st[`${s.id}_${k}`]])); } }
   return out;
 }
 const G = g => ({ male: 'm', female: 'f', m: 'm', f: 'f' }[g] || 'all');

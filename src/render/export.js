@@ -4,6 +4,8 @@ import { exportHDR } from '../library/online.js';
 import { app, bus, status, uid } from '../core/app.js';
 import { download } from '../core/dom.js';
 import { withRenderView, draw } from './render.js';
+import { captions, drawCaptions } from '../captions/captions.js';
+import { culling, cullStats } from './culling.js';
 import { setActiveCamera } from '../anim/cuts.js';
 import { applyPerformanceSettings } from '../engine/performance.js';
 import { applyFilm } from '../engine/film.js';
@@ -181,6 +183,10 @@ async function renderJob(job, o) {
   try { localStorage.setItem(SNAP_KEY, JSON.stringify(editSnapshot)); }
   catch (e) { throw new Error(`Export was not started because its recovery snapshot could not be saved: ${e.message}`); }
   app.mode = 'export'; bus.emit('mode');
+  const cullWas = { ...culling };
+  if (o.cameraOnly !== undefined) culling.enabled = !!o.cameraOnly;
+  if (o.keepOffscreenShadows !== undefined) culling.keepShadows = !!o.keepOffscreenShadows;
+  cullStats.frames = 0; cullStats.skipped = 0;
   let undoHDR = null;
   try {
     undoHDR = await exportHDR(w >= 3000 ? '4k' : '2k');
@@ -192,7 +198,7 @@ async function renderJob(job, o) {
       for (const c of cfgs) { const t = { codec: c, width: w, height: h, bitrate, framerate: fps }; if ((await VideoEncoder.isConfigSupported(t)).supported) { cfg = t; codec = c; break; } }
       if (!cfg) throw new Error('No supported H.264/VP8/VP9 encoder for this size in this browser');
       const blur = (o.motionBlur ?? !!p.film) ? 4 : 1;
-      const mix = blur > 1 || app.film.leak || app.film.flare ? new OffscreenCanvas(w, h) : null;
+      const mix = blur > 1 || app.film.leak || app.film.flare || captions.length ? new OffscreenCanvas(w, h) : null;
       const mx = mix?.getContext('2d');
       // Phase 1: render missing frames only. Each saved frame image checkpoint is committed before
       // advancing; a tab crash can therefore lose at most the frame being rendered.
@@ -207,7 +213,7 @@ async function renderJob(job, o) {
               await draw(Math.min(e, s + i + k / blur), { deltaMs: 1000 / fps / blur });
               if (mx) { mx.globalAlpha = 1 / blur; mx.drawImage(app.canvas, 0, 0, w, h); }
             }
-            if (mx) { mx.globalAlpha = 1; lightFx(mx, w, h, i / n); }
+            if (mx) { mx.globalAlpha = 1; lightFx(mx, w, h, i / n); drawCaptions(mx, w, h, s + i); }
             await new Promise(resolve => requestAnimationFrame(resolve));
             frameBlob = await canvasBlob(mix || app.canvas);
             if (!(frameBlob instanceof Blob) || frameBlob.size < 8) throw new Error('Rendered frame checkpoint is empty');
@@ -278,6 +284,8 @@ async function renderJob(job, o) {
       return { blob, info: { fps, width: w, height: h, frames: n, startFrame: s, endFrame: e, durationSeconds: +(n / fps).toFixed(3), format: mp4 ? 'mp4' : 'webm', codec, audio: !!au, sizeBytes: blob.size } };
     }, { res: [w, h] });
   } finally {
+    job.cameraOnly = culling.enabled ? { averageObjectsSkippedPerFrame: +(cullStats.skipped / Math.max(1, cullStats.frames)).toFixed(1), keepOffscreenShadows: culling.keepShadows } : null;
+    Object.assign(culling, cullWas);
     try { await undoHDR?.(); } catch (e) { console.warn('HDRI restore failed', e); }
     let restored = false;
     try {
@@ -386,7 +394,7 @@ export function requestVideo(o = {}) {
 export function exportStatus(id) {
   const j = jobs.get(id || [...jobs.keys()].pop()); if (!j) throw new Error('No such export job');
   return { jobId: j.id, state: j.state, percent: j.percent, currentFrame: j.frame, frame: j.frame, totalFrames: j.summary.frames, completedFrames: j.completedFrames || 0, etaSeconds: j.etaSeconds, error: j.error || null, summary: j.summary.text, verify: j.verify || null,
-    resumable: j.state === 'interrupted' || j.state === 'failed' || j.state === 'cancelled', warning: j.storageWarning || null, result: j.info ? { fps: j.info.fps, width: j.info.width, height: j.info.height, frames: j.info.frames, durationSeconds: j.info.durationSeconds, format: j.info.format, sizeBytes: j.info.sizeBytes, audio: j.info.audio } : null, downloadAvailable: !!j.blob };
+    resumable: j.state === 'interrupted' || j.state === 'failed' || j.state === 'cancelled', warning: j.storageWarning || null, cameraOnly: j.cameraOnly || null, result: j.info ? { fps: j.info.fps, width: j.info.width, height: j.info.height, frames: j.info.frames, durationSeconds: j.info.durationSeconds, format: j.info.format, sizeBytes: j.info.sizeBytes, audio: j.info.audio } : null, downloadAvailable: !!j.blob };
 }
 export function cancelExport(id) {
   const j = jobs.get(id || running?.id); if (!j) throw new Error('No such export job'); j.cancel = true;

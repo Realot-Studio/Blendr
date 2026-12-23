@@ -74,7 +74,7 @@ async function restore(data) {
 
 export function initHistory() {
   baseline = snapshot();
-  ['hierarchy', 'transform', 'keys', 'world', 'film', 'material-changed', 'clips', 'ik', 'range'].forEach(evt => bus.on(evt, markHistoryChange));
+  ['hierarchy', 'transform', 'keys', 'world', 'film', 'material-changed', 'clips', 'captions', 'ik', 'range'].forEach(evt => bus.on(evt, markHistoryChange));
   bus.on('drag-end', markHistoryChange);
   addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;

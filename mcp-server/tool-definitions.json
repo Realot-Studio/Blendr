@@ -1,5 +1,15 @@
 [
   {
+    "name": "docs.read",
+    "description": "CALL THIS FIRST. Returns every instruction document for making videos here. Read all of it before using any other tool.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "studio.get_state",
     "description": "Get concise project state by default. Request detail:\"full\" plus filters and paging to inspect objects without truncating huge scenes.",
     "inputSchema": {
@@ -518,7 +528,7 @@
   },
   {
     "name": "model.subdivide",
-    "description": "Subdivide a selected rigid mesh into four triangles per source triangle per level (1–3 levels).",
+    "description": "Subdivide a selected rigid mesh into four triangles per source triangle per level (1\u20133 levels).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -528,7 +538,7 @@
         },
         "levels": {
           "type": "integer",
-          "description": "Subdivision levels (1–3).",
+          "description": "Subdivision levels (1\u20133).",
           "default": 1
         }
       },
@@ -743,12 +753,12 @@
         },
         "roughness": {
           "type": "number",
-          "description": "Roughness 0–1.",
+          "description": "Roughness 0\u20131.",
           "default": 0.6
         },
         "metallic": {
           "type": "number",
-          "description": "Metallic 0–1.",
+          "description": "Metallic 0\u20131.",
           "default": 0
         },
         "meshId": {
@@ -819,12 +829,12 @@
         },
         "size": {
           "type": "integer",
-          "description": "Texture dimensions (64–2048).",
+          "description": "Texture dimensions (64\u20132048).",
           "default": 1024
         },
         "scale": {
           "type": "integer",
-          "description": "Pattern density (1–64).",
+          "description": "Pattern density (1\u201364).",
           "default": 8
         },
         "seed": {
@@ -1226,7 +1236,7 @@
       "properties": {
         "fps": {
           "type": "integer",
-          "description": "FPS (1–120)."
+          "description": "FPS (1\u2013120)."
         }
       },
       "required": [
@@ -1424,7 +1434,7 @@
         },
         "amount": {
           "type": "number",
-          "description": "Expression strength 0–1.",
+          "description": "Expression strength 0\u20131.",
           "default": 1
         }
       },
@@ -1488,7 +1498,7 @@
         },
         "background_opacity": {
           "type": "number",
-          "description": "Card background opacity 0–1.",
+          "description": "Card background opacity 0\u20131.",
           "default": 0.9
         },
         "cameraId": {
@@ -1506,6 +1516,34 @@
         "endFrame": {
           "type": "integer",
           "description": "Inclusive last frame of the title."
+        },
+        "x": {
+          "type": "number",
+          "description": "Box centre X, % of frame"
+        },
+        "y": {
+          "type": "number",
+          "description": "Box centre Y, % of frame"
+        },
+        "width": {
+          "type": "number",
+          "description": "Box width, % of frame"
+        },
+        "height": {
+          "type": "number",
+          "description": "Box height, % of frame"
+        },
+        "fit": {
+          "type": "string",
+          "enum": [
+            "shrink",
+            "fill",
+            "none"
+          ]
+        },
+        "fullscreen": {
+          "type": "boolean",
+          "description": "false for a smaller box instead of a full-screen card"
         }
       },
       "required": [],
@@ -1514,43 +1552,84 @@
   },
   {
     "name": "caption.add",
-    "description": "Add a camera-attached dialogue caption to a chosen camera and frame range.",
+    "description": "Add a caption clip on the timeline. Give text (words are timed automatically) or words[] with exact frames. Drawn over the picture in preview and every render.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "text": {
-          "type": "string",
-          "description": "Caption text."
+          "type": "string"
         },
         "start": {
           "type": "integer",
-          "description": "Start frame."
+          "description": "Start frame"
         },
         "end": {
           "type": "integer",
-          "description": "End frame."
+          "description": "End frame"
+        },
+        "words": {
+          "type": "array",
+          "description": "Exact per-word timing in frames. Overrides text.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "start": {
+                "type": "integer"
+              },
+              "end": {
+                "type": "integer"
+              },
+              "color": {
+                "type": "string"
+              },
+              "scale": {
+                "type": "number",
+                "description": "0.3-3 size multiplier"
+              }
+            },
+            "required": [
+              "text",
+              "start",
+              "end"
+            ]
+          }
+        },
+        "preset": {
+          "type": "string",
+          "enum": [
+            "shorts_bold",
+            "karaoke_box",
+            "clean_subtitle",
+            "one_word"
+          ]
+        },
+        "style": {
+          "type": "object",
+          "description": "Any of: font, size (% of frame height), weight, italic, uppercase, color, highlight (active word), highlightBox, activeScale, stroke, strokeWidth, shadow, background, bgOpacity, x, y (box centre, % of frame), width, height (box, % of frame), align (left|center|right), lineSpacing, reveal (all|build|single), animation (none|fade|pop|bounce|slide_up|slide_left|zoom|typewriter|shake|wave), speed (animation seconds)."
+        },
+        "startFrame": {
+          "type": "integer"
+        },
+        "endFrame": {
+          "type": "integer"
         },
         "y": {
           "type": "number",
-          "description": "Vertical position fraction.",
-          "default": 0.34
+          "description": "Legacy vertical offset fraction"
         },
         "cameraId": {
           "type": "string",
-          "description": "Assign this caption to a specific camera id/name instead of the active camera."
+          "description": "Ignored: captions are screen-space"
         },
-        "startFrame": {
-          "type": "integer",
-          "description": "Inclusive first frame of the caption."
-        },
-        "endFrame": {
-          "type": "integer",
-          "description": "Inclusive last frame of the caption."
+        "requestId": {
+          "type": "string",
+          "description": "Optional idempotency key."
         }
       },
-      "required": [
-        "text"
-      ],
+      "required": [],
       "additionalProperties": false
     }
   },
@@ -1662,7 +1741,7 @@
         },
         "columns": {
           "type": "integer",
-          "description": "Contact sheet columns (1–6).",
+          "description": "Contact sheet columns (1\u20136).",
           "default": 4
         },
         "width": {
@@ -1742,6 +1821,14 @@
         "motionBlur": {
           "type": "boolean",
           "description": "Enable multi-sample motion blur for this export."
+        },
+        "cameraOnly": {
+          "type": "boolean",
+          "description": "Only render what the camera sees: effects and objects outside the view are skipped."
+        },
+        "keepOffscreenShadows": {
+          "type": "boolean",
+          "description": "With cameraOnly, keep off-screen meshes that still cast visible shadows (default true)."
         }
       },
       "required": [],
@@ -2062,6 +2149,14 @@
         "spread": {
           "type": "number",
           "description": "Emitter spread multiplier."
+        },
+        "color": {
+          "type": "string",
+          "description": "#rrggbb tint"
+        },
+        "alpha": {
+          "type": "number",
+          "description": "0-3, default 1"
         }
       },
       "required": [
@@ -2165,7 +2260,7 @@
       "properties": {
         "intensity": {
           "type": "number",
-          "description": "Ambient intensity 0–5."
+          "description": "Ambient intensity 0\u20135."
         },
         "skyColor": {
           "type": "string",
@@ -2177,7 +2272,7 @@
         },
         "environmentIntensity": {
           "type": "number",
-          "description": "Environment reflection intensity 0–5."
+          "description": "Environment reflection intensity 0\u20135."
         }
       },
       "required": [],
@@ -2643,7 +2738,7 @@
         },
         "influences": {
           "type": "integer",
-          "description": "Maximum influences (1–4)."
+          "description": "Maximum influences (1\u20134)."
         }
       },
       "required": [
@@ -3036,11 +3131,11 @@
       "properties": {
         "width": {
           "type": "integer",
-          "description": "Output width 160–7680."
+          "description": "Output width 160\u20137680."
         },
         "height": {
           "type": "integer",
-          "description": "Output height 90–4320."
+          "description": "Output height 90\u20134320."
         },
         "qualityMbps": {
           "type": "number",
@@ -3075,7 +3170,7 @@
       "properties": {
         "apiToken": {
           "type": "string",
-          "description": "Sketchfab API token from Settings → Password & API. The editor attempts this token for the Download API too."
+          "description": "Sketchfab API token from Settings \u2192 Password & API. The editor attempts this token for the Download API too."
         }
       },
       "required": [
@@ -3127,7 +3222,7 @@
         },
         "limit": {
           "type": "integer",
-          "description": "Maximum results 1–24."
+          "description": "Maximum results 1\u201324."
         }
       },
       "required": [],
@@ -3167,7 +3262,7 @@
         },
         "limit": {
           "type": "integer",
-          "description": "Maximum results 1–50."
+          "description": "Maximum results 1\u201350."
         }
       },
       "required": [],
@@ -4012,7 +4107,7 @@
         },
         "strength": {
           "type": "number",
-          "description": "Overall intensity 0–2 (1 = as designed)."
+          "description": "Overall intensity 0\u20132 (1 = as designed)."
         },
         "frame": {
           "type": "integer",
@@ -4040,7 +4135,7 @@
   },
   {
     "name": "face.set",
-    "description": "Set face controls now and optionally key them. params holds pose adjustments and strengths (eyeOpen, browTilt, mouthCurve, strength, eyeStrength, browStrength, mouthStrength, fxStrength, blink, scale, glow…); effects holds extras 0–1.5 (blush, tears, hearts…). Style overrides and colours are step keys.",
+    "description": "Set face controls now and optionally key them. params holds pose adjustments and strengths (eyeOpen, browTilt, mouthCurve, strength, eyeStrength, browStrength, mouthStrength, fxStrength, blink, scale, glow\u2026); effects holds extras 0\u20131.5 (blush, tears, hearts\u2026). Style overrides and colours are step keys.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -4704,6 +4799,14 @@
         "motionBlur": {
           "type": "boolean",
           "description": "Enable multi-sample motion blur for this export."
+        },
+        "cameraOnly": {
+          "type": "boolean",
+          "description": "Only render what the camera sees: effects and objects outside the view are skipped."
+        },
+        "keepOffscreenShadows": {
+          "type": "boolean",
+          "description": "With cameraOnly, keep off-screen meshes that still cast visible shadows (default true)."
         }
       },
       "required": []
@@ -5474,6 +5577,270 @@
       },
       "required": [
         "keys"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "caption.list",
+    "description": "List caption clips with every word timing and style, plus available presets and animations.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "caption.update",
+    "description": "Change a caption clip: text, clip range (words scale with it), preset or any style value. applyToAll copies the style to every caption.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "start": {
+          "type": "integer"
+        },
+        "end": {
+          "type": "integer"
+        },
+        "preset": {
+          "type": "string",
+          "enum": [
+            "shorts_bold",
+            "karaoke_box",
+            "clean_subtitle",
+            "one_word"
+          ]
+        },
+        "style": {
+          "type": "object",
+          "description": "Any of: font, size (% of frame height), weight, italic, uppercase, color, highlight (active word), highlightBox, activeScale, stroke, strokeWidth, shadow, background, bgOpacity, x, y (box centre, % of frame), width, height (box, % of frame), align (left|center|right), lineSpacing, reveal (all|build|single), animation (none|fade|pop|bounce|slide_up|slide_left|zoom|typewriter|shake|wave), speed (animation seconds)."
+        },
+        "applyToAll": {
+          "type": "boolean"
+        },
+        "requestId": {
+          "type": "string",
+          "description": "Optional idempotency key."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "caption.set_word",
+    "description": "Set one word of a caption: its text, start/end frame, colour (\"\" resets) and size multiplier.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "index": {
+          "type": "integer",
+          "description": "0-based word index"
+        },
+        "text": {
+          "type": "string"
+        },
+        "start": {
+          "type": "integer"
+        },
+        "end": {
+          "type": "integer"
+        },
+        "color": {
+          "type": "string"
+        },
+        "scale": {
+          "type": "number"
+        },
+        "requestId": {
+          "type": "string",
+          "description": "Optional idempotency key."
+        }
+      },
+      "required": [
+        "id",
+        "index"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "caption.remove",
+    "description": "Delete a caption clip.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "requestId": {
+          "type": "string",
+          "description": "Optional idempotency key."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "title.layout",
+    "description": "Resize and move a title card to any shape. x,y = centre and width,height = size, all in % of the frame. fit: shrink (never overflows), fill (grow text to the box), none.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Title card id or name"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "fit": {
+          "type": "string",
+          "enum": [
+            "shrink",
+            "fill",
+            "none"
+          ]
+        },
+        "fontSize": {
+          "type": "number"
+        },
+        "requestId": {
+          "type": "string",
+          "description": "Optional idempotency key."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "fx.set_appearance",
+    "description": "Set the colour and alpha of a particle effect (on fire this tints the smoke). color \"\" restores natural colours. Key it over time by keying opt.tint.r/g/b and opt.alpha.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string",
+          "description": "#rrggbb"
+        },
+        "alpha": {
+          "type": "number",
+          "description": "0 invisible, 1 default, up to 3 thicker"
+        },
+        "requestId": {
+          "type": "string",
+          "description": "Optional idempotency key."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "performance.set_quality_profile",
+    "description": "draft: very low editor quality for fast building and animating. final: full meshes, shadows, global illumination, god rays, ambient occlusion and editor VFX, for the last VFX pass before export.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "profile": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "final"
+          ]
+        }
+      },
+      "required": [
+        "profile"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "wardrobe.set_offset",
+    "description": "Adjust how a worn item sits (hair, cape, clothing...). Pass frame to animate it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "slot": {
+          "type": "string",
+          "description": "Wardrobe slot, e.g. hair, back, upper. See wardrobe.list_items."
+        },
+        "x": {
+          "type": "number",
+          "description": "Right, fraction of body part width"
+        },
+        "y": {
+          "type": "number",
+          "description": "Up"
+        },
+        "z": {
+          "type": "number",
+          "description": "Forward"
+        },
+        "rx": {
+          "type": "number",
+          "description": "Degrees; on the back slot swings out around the neck"
+        },
+        "ry": {
+          "type": "number",
+          "description": "Degrees"
+        },
+        "rz": {
+          "type": "number",
+          "description": "Degrees"
+        },
+        "scale": {
+          "type": "number",
+          "description": "Size factor 0.1-4"
+        },
+        "reset": {
+          "type": "boolean"
+        },
+        "frame": {
+          "type": "integer"
+        },
+        "requestId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "slot"
       ],
       "additionalProperties": false
     }

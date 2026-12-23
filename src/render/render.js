@@ -12,6 +12,8 @@ import { setHighlightEnabled, isHighlightEnabled } from '../scene/selection.js';
 import { stopAudio } from '../audio/audio.js';
 import { vfxReady } from '../engine/vfx.js';
 import { setFinalRenderMode } from '../engine/performance.js';
+import { withCaptions, ensureFonts } from '../captions/captions.js';
+import { cullToCamera, restoreCulled } from './culling.js';
 
 /* ---- progress dialog + encoded-output preview (separate Download / Close) ---- */
 let progressEl = null, cancelFlag = false;
@@ -61,7 +63,7 @@ export async function withRenderView(fn, { includeHelpers = false, res = null } 
     if (res) app.res = [...res];
     switched = true; await setFinalRenderMode(true); applyFilm();
     engine.setHardwareScalingLevel(1); engine.setSize(app.res[0], app.res[1]);
-    await app.scene.whenReadyAsync?.();
+    await ensureFonts(); await app.scene.whenReadyAsync?.();
     return await fn();
   } finally {
     try { restoreHelpers(); } catch (e) { console.warn('helper restore', e); }
@@ -84,20 +86,22 @@ export const draw = async (f, { deltaMs = null } = {}) => {
   const engine = app.engine, oldDelta = engine?._deltaTime;
   try {
     if (Number.isFinite(deltaMs) && deltaMs > 0 && engine) engine._deltaTime = deltaMs;
+    cullToCamera();
     app.scene.render();
   } finally {
+    restoreCulled();
     if (engine && oldDelta !== undefined) engine._deltaTime = oldDelta;
   }
   await nextFrame();
 };
-const blobOf = () => new Promise(r => app.canvas.toBlob(r, 'image/png'));
+const blobOf = f => new Promise(r => withCaptions(app.canvas, f).toBlob(r, 'image/png'));
 
-export const renderStill = () => withRenderView(async () => { await draw(Math.round(app.frame)); download(await blobOf(), `${app.projectName}-frame${Math.round(app.frame)}.png`); status('Still saved'); });
+export const renderStill = () => withRenderView(async () => { await draw(Math.round(app.frame)); download(await blobOf(Math.round(app.frame)), `${app.projectName}-frame${Math.round(app.frame)}.png`); status('Still saved'); });
 
 export async function renderPNGSequenceBlob() {
   return withRenderView(async () => {
     const zip = new JSZip(), n = app.end - app.start + 1, pr = showProgress('Rendering PNG sequence');
-    try { for (let f = app.start, i = 0; f <= app.end; f++, i++) { checkCancel(); await draw(f); zip.file(`frame_${String(f).padStart(5, '0')}.png`, await blobOf()); pr.set((i + 1) / n, `Frame ${i + 1} / ${n}`); } }
+    try { for (let f = app.start, i = 0; f <= app.end; f++, i++) { checkCancel(); await draw(f); zip.file(`frame_${String(f).padStart(5, '0')}.png`, await blobOf(f)); pr.set((i + 1) / n, `Frame ${i + 1} / ${n}`); } }
     finally { pr.close(); }
     return await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
   });
@@ -108,7 +112,7 @@ export async function renderPNGSequence() {
 }
 
 export async function captureFrameDataURL(frame = Math.round(app.frame), { includeHelpers = false } = {}) {
-  return withRenderView(async () => { await draw(Math.max(app.start, Math.min(app.end, Math.round(frame)))); return app.canvas.toDataURL('image/png'); }, { includeHelpers });
+  return withRenderView(async () => { const f = Math.max(app.start, Math.min(app.end, Math.round(frame))); await draw(f); return withCaptions(app.canvas, f).toDataURL('image/png'); }, { includeHelpers });
 }
 
 export async function captureStoryboardDataURL({ frames = null, columns = 4, width = 320, label = true, includeHelpers = false } = {}) {
@@ -121,7 +125,7 @@ export async function captureStoryboardDataURL({ frames = null, columns = 4, wid
     for (let i = 0; i < chosen.length; i++) {
       checkCancel(); const f = Math.round(chosen[i]); await draw(f);
       const x = gap + (i % cols) * (cellW + gap), y = gap + Math.floor(i / cols) * (cellH + (label ? 22 : 0) + gap);
-      ctx.drawImage(app.canvas, x, y, cellW, cellH);
+      ctx.drawImage(withCaptions(app.canvas, f), x, y, cellW, cellH);
       ctx.strokeStyle = '#8792a4'; ctx.strokeRect(x + .5, y + .5, cellW - 1, cellH - 1);
       if (label) { ctx.fillStyle = '#e4e8ee'; ctx.font = '12px system-ui'; ctx.fillText(`Frame ${f} · ${(f / app.fps).toFixed(2)}s`, x + 3, y + cellH + 15); }
     }

@@ -123,8 +123,32 @@ function configure(node) {
   return recipe;
 }
 
+/** Recolour / fade an effect. Smoke (the 'puff' layers) takes the tint; fire keeps its flames unless it has no smoke layer. */
+function applyLook(node) {
+  const fx = node.__fx, opt = node.metadata.opt, hasPuff = fx.layers.some(l => l.cfg.sprite === 'puff');
+  const tint = opt.tintOn ? opt.tint : null, alpha = opt.alpha ?? 1;
+  const sig = `${tint ? [tint.r, tint.g, tint.b] : ''}|${alpha}`; if (fx.look === sig) return; fx.look = sig;
+  for (const { ps, cfg } of fx.layers) {
+    const smoky = !hasPuff || cfg.sprite === 'puff', t = smoky ? tint : null, a = smoky || node.metadata.fx !== 'fire' ? alpha : 1;
+    const lum = c => (c[1] + c[2] + c[3]) / 3, top = Math.max(0.001, ...cfg.colors.map(lum));
+    cfg.colors.forEach(c => ps.removeColorGradient(c[0]));
+    cfg.colors.forEach(c => { const shade = 0.7 + 0.3 * lum(c) / top, rgb = t ? [t.r * shade, t.g * shade, t.b * shade] : [c[1], c[2], c[3]]; ps.addColorGradient(c[0], new Color4(rgb[0], rgb[1], rgb[2], Math.min(1, c[4] * a))); });
+  }
+}
+export const hexToRgb = h => { if (!/^#[0-9a-f]{6}$/i.test(h)) fail(`“${h}” is not a colour like #ff8800.`); return { r: parseInt(h.slice(1, 3), 16) / 255, g: parseInt(h.slice(3, 5), 16) / 255, b: parseInt(h.slice(5, 7), 16) / 255 }; };
+export const rgbToHex = c => '#' + [c.r, c.g, c.b].map(v => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('');
+/** color: '#rrggbb', or '' for the natural colours. alpha: 0 (invisible) … 3 (thicker than default). */
+export function setFxLook(node, { color, alpha } = {}) {
+  const opt = node?.metadata?.opt; if (!opt || !node.__fx) fail('Select a particle effect (smoke, fire, mist…).');
+  if (color !== undefined) { if (color) { opt.tint = hexToRgb(color); opt.tintOn = 1; } else opt.tintOn = 0; }
+  if (alpha !== undefined) { const a = Number(alpha); if (!Number.isFinite(a)) fail('alpha must be a number'); opt.alpha = Math.min(3, Math.max(0, a)); }
+  applyLook(node);
+  return { color: opt.tintOn ? rgbToHex(opt.tint) : '', alpha: opt.alpha ?? 1 };
+}
+
 function build(node) {
   const recipe = RECIPES[node.metadata.fx], fx = node.__fx = { layers: [], light: null };
+  node.metadata.opt = { alpha: 1, tintOn: 0, tint: { r: 0.6, g: 0.6, b: 0.62 }, ...node.metadata.opt };
   recipe.layers.forEach((cfg, i) => {
     const ps = makeLayer(`${node.name} particles ${i + 1}`, cfg);
     ps.emitter = cfg.ground || cfg.lift ? new Vector3() : node;
@@ -134,8 +158,12 @@ function build(node) {
     const l = fx.light = new PointLight(node.name + ' glow', new Vector3(0, recipe.light.y, 0), app.scene);
     l.parent = node; l.diffuse = Color3.FromHexString(recipe.light.color); l.specular = l.diffuse.clone(); l.range = recipe.light.range; l.metadata = { ui: true };
   }
-  configure(node);
+  configure(node); applyLook(node);
+  let conf = '';
   const follow = () => {
+    const o = node.metadata.opt, key = `${o.rate}|${o.speed}|${o.spread}`;
+    if (key !== conf) { conf = key; configure(node); }   // keyed rate / speed / spread apply during playback too
+    applyLook(node);
     const at = node.getAbsolutePosition(), on = node.isEnabled();
     fx.layers.forEach(({ ps, cfg }) => {
       if (cfg.ground) ps.emitter.set(at.x, 0.03, at.z);
@@ -168,7 +196,7 @@ function build(node) {
 export function createFx(type, { quiet } = {}) {
   const recipe = RECIPES[type]; if (!recipe) fail('Unknown effect ' + type);
   const proxy = new TransformNode(uniqueName(type), app.scene);
-  tag(proxy, 'particles', { fx: type, opt: { rate: 1, speed: 1, spread: 1 }, order: app.counter });
+  tag(proxy, 'particles', { fx: type, opt: { rate: 1, speed: 1, spread: 1, alpha: 1, tintOn: 0, tint: { r: 0.6, g: 0.6, b: 0.62 } }, order: app.counter });
   proxy.position.set(0, recipe.h, 0);
   build(proxy);
   proxy.metadata.ps = proxy.__fx.layers[0].ps;

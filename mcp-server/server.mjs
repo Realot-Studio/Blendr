@@ -9,9 +9,18 @@ import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { readdir } from 'node:fs/promises';
+import { DOCS_TOOL, DOCS_RULE, DOCS_REFUSAL, formatDocs } from '../src/mcp/docs-gate.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const TOOLS = JSON.parse(await (await import('node:fs/promises')).readFile(path.join(ROOT, 'tool-definitions.json'), 'utf8'));
+const DOCS_DIR = process.env.BLENDR_DOCS_DIR || path.join(ROOT, '..', 'Skill', 'docs');
+const docsReadBy = new Set();           // MCP session ids that have read the documents
+async function readDocs() {
+  const names = (await readdir(DOCS_DIR)).filter(n => /\.(md|txt)$/i.test(n)).sort();
+  if (!names.length) throw new Error(`No documents found in ${DOCS_DIR}.`);
+  return formatDocs(await Promise.all(names.map(async name => ({ name, text: await readFile(path.join(DOCS_DIR, name), 'utf8') }))));
+}
 const HOST = process.env.MCP_HOST || '127.0.0.1';
 const PORT = Number(process.env.MCP_PORT || 8787);
 const TOKEN = process.env.BLENDR_MCP_TOKEN || '';
@@ -148,7 +157,7 @@ async function handleRPC(req, res, url) {
         protocolVersion: message.params?.protocolVersion || '2025-03-26',
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'blendr-studio-mcp', version: '1.5.1' },
-        instructions: 'These tools control the live Blendr Studio editor connected to this server. To discover every mounted control—including hidden workspace tabs, inspector fields, toolbar buttons, menu actions, timeline and graph controls—call studio.get_ui_inventory and ui.list_controls. Use returned stable control IDs with ui.inspect_control, ui.set_control and ui.click_control; re-run the inventory after changing the selected object because inspector controls depend on object type. The graph has dedicated graph.list_curves, graph.evaluate_curve, graph.add_keyframe, graph.update_keyframe, graph.set_interpolation, graph.delete_keyframe and graph.delete_curve tools. Domain tools expose persistent engine operations even where no widget is mounted. For asset discovery, search Poly Haven HDRIs/models/PBR textures or Sketchfab downloadable models, then call library.preview_thumbnail with thumbnailUrl to return an actual image block for visual inspection before import. Use library.get_polyhaven_files / library.get_polyhaven_asset to compare formats and resolutions. Poly Haven models/HDRIs/textures are CC0; Sketchfab model-page imports try the connected API token first; any previously saved OAuth2 token is used only as a fallback. Creator-enabled downloadable access is still required. Build scenes with modeling, rigging, animation, lighting, film looks, sequencer, audio and render tools. Use render.storyboard / render.capture_frame to inspect visuals. Video exports are queued frame-exact jobs; poll render.export_status and download the finished file in the editor. A hosted video-URL generator and Send-to-Claude button are not included.'
+        instructions: DOCS_RULE + ' These tools control the live Blendr Studio editor connected to this server. To discover every mounted control—including hidden workspace tabs, inspector fields, toolbar buttons, menu actions, timeline and graph controls—call studio.get_ui_inventory and ui.list_controls. Use returned stable control IDs with ui.inspect_control, ui.set_control and ui.click_control; re-run the inventory after changing the selected object because inspector controls depend on object type. The graph has dedicated graph.list_curves, graph.evaluate_curve, graph.add_keyframe, graph.update_keyframe, graph.set_interpolation, graph.delete_keyframe and graph.delete_curve tools. Domain tools expose persistent engine operations even where no widget is mounted. For asset discovery, search Poly Haven HDRIs/models/PBR textures or Sketchfab downloadable models, then call library.preview_thumbnail with thumbnailUrl to return an actual image block for visual inspection before import. Use library.get_polyhaven_files / library.get_polyhaven_asset to compare formats and resolutions. Poly Haven models/HDRIs/textures are CC0; Sketchfab model-page imports try the connected API token first; any previously saved OAuth2 token is used only as a fallback. Creator-enabled downloadable access is still required. Build scenes with modeling, rigging, animation, lighting, film looks, sequencer, audio and render tools. Use render.storyboard / render.capture_frame to inspect visuals. Video exports are queued frame-exact jobs; poll render.export_status and download the finished file in the editor. A hosted video-URL generator and Send-to-Claude button are not included.'
       } });
       continue;
     }
@@ -160,6 +169,12 @@ async function handleRPC(req, res, url) {
       const requestId = rawArgs.requestId || `${sessionKey}:${String(message.id)}`;
       const args = { ...rawArgs, requestId };
       if (!TOOLS.some(t => t.name === name)) { responses.push({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: `Unknown tool: ${name}` }], isError: true } }); continue; }
+      if (name === DOCS_TOOL) {
+        try { const text = await readDocs(); docsReadBy.add(sessionKey); if (docsReadBy.size > 500) docsReadBy.delete(docsReadBy.values().next().value); responses.push({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text }] } }); }
+        catch (error) { responses.push({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: String(error?.message || error) }], isError: true } }); }
+        continue;
+      }
+      if (!docsReadBy.has(sessionKey)) { responses.push({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: DOCS_REFUSAL }], isError: true } }); continue; }
       try {
         const serverValue = await executeServerTool(name, args);
         let call = args.requestId && replay.get(args.requestId); // a re-delivered call reuses the first run
@@ -179,7 +194,7 @@ async function handleRPC(req, res, url) {
   }
   const result = Array.isArray(payload) ? responses : responses[0];
   if (!result) { res.writeHead(202, { 'Cache-Control': 'no-store' }); return res.end(); }
-  const sessionId = req.headers['mcp-session-id'] || crypto.randomUUID();
+  const sessionId = req.headers['mcp-session-id'] || crypto.randomUUID(); // issued at initialize; clients echo it back
   json(res, 200, result, { 'Mcp-Session-Id': sessionId, 'Mcp-Protocol-Version': '2025-03-26' });
 }
 

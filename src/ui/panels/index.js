@@ -1,6 +1,7 @@
 import './inspector.js';
 import './camera-fx.js';
 import './movie.js';
+import './captions.js';
 import './rigging.js';
 import './animate.js';
 import './expressions.js';

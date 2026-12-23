@@ -1,6 +1,6 @@
-# Blendr Studio MCP — Complete 231-tool catalogue
+# Blendr Studio MCP — Complete 241-tool catalogue
 
-**Published tools: 231**
+**Published tools: 241**
 
 This catalogue is generated directly from `mcp-server/tool-definitions.json`. The schemas are authoritative; this document is a readable index.
 
@@ -1174,3 +1174,18 @@ Dress the default character: separate **upper**, **outer** (jackets), **lower**,
 `wardrobe.list_items`, `list_outfits`, `list_skins`, `get`, `equip`, `unequip`, `set_color`, `set_skin`, `apply_outfit`, `animate`, `clear`, `refit`, `preview`.
 Pass `frame` to any change (or use `wardrobe.animate`) to key it — outfit fields are step keys on the character row, so costume changes happen exactly at the frame.
 Scripting: `Blendr.wardrobe.equip('Character','upper','hoodie',['#8a8d96'])`, `Blendr.wardrobe.outfit('Character','coquette_pink')`.
+
+## Added: instructions, captions, fit and quality
+
+`docs.read` must be called first; other tools are refused until then.
+
+- `docs.read` — CALL THIS FIRST. Returns every instruction document for making videos here. Read all of it before using any other tool.
+- `caption.add` — Add a caption clip on the timeline. Give text (words are timed automatically) or words[] with exact frames. Drawn over the picture in preview and every render.
+- `caption.list` — List caption clips with every word timing and style, plus available presets and animations.
+- `caption.update` — Change a caption clip: text, clip range (words scale with it), preset or any style value. applyToAll copies the style to every caption.
+- `caption.set_word` — Set one word of a caption: its text, start/end frame, colour ("" resets) and size multiplier.
+- `caption.remove` — Delete a caption clip.
+- `title.layout` — Resize and move a title card to any shape. x,y = centre and width,height = size, all in % of the frame. fit: shrink (never overflows), fill (grow text to the box), none.
+- `fx.set_appearance` — Set the colour and alpha of a particle effect (on fire this tints the smoke). color "" restores natural colours. Key it over time by keying opt.tint.r/g/b and opt.alpha.
+- `wardrobe.set_offset` — Adjust how a worn item sits (hair, cape, clothing...). Pass frame to animate it.
+- `performance.set_quality_profile` — draft: very low editor quality for fast building and animating. final: full meshes, shadows, global illumination, god rays, ambient occlusion and editor VFX, for the last VFX pass before export.

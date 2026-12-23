@@ -12,8 +12,8 @@ import { setMeshCastsShadow } from '../../engine/shadows.js';
 import { enableShadows, disableShadows, hasShadows } from '../../engine/shadows.js';
 import { cameraNodes } from '../../scene/cameras.js';
 import { setActiveCamera, cutTo, setTrackTo, trackTargetOf } from '../../anim/cuts.js';
-import { updateFx, FX_TYPES } from '../../scene/particles.js';
-import { drawCard } from '../../scene/titles.js';
+import { updateFx, FX_TYPES, setFxLook, hexToRgb, rgbToHex } from '../../scene/particles.js';
+import { drawCard, setCardBox, cardBox } from '../../scene/titles.js';
 import { setRigVisible } from '../../rig/rig.js';
 
 const empty = txt => el('div', { class: 'hint', text: txt });
@@ -67,6 +67,11 @@ registerPanel({ id: 'object', title: 'Object properties', tab: ['Layout', 'Camer
     } else if (k === 'particles') {
       const { opt, fx } = n.metadata;
       [['Rate', 'rate'], ['Speed', 'speed'], ['Spread', 'spread']].forEach(([l, key]) => B.append(keyField(p.upd, l, id, 'opt', key, { step: 0.1, min: 0.01, onChange: () => updateFx(n) }))); 
+      const tintRow = keyColorField(p.upd, fx === 'fire' ? 'Smoke colour' : 'Colour', id, 'opt', 'tint', () => rgbToHex(opt.tint), v => { setFxLook(n, { color: v }); });
+      tintRow.querySelector('.keybtn').addEventListener('click', () => setFxLook(n, { color: tintRow.querySelector('input').value }));
+      B.append(tintRow);
+      B.append(keyField(p.upd, 'Alpha', id, 'opt', 'alpha', { step: 0.05, min: 0, max: 3 }));
+      B.append(button('Natural colours', () => { setFxLook(n, { color: '' }); p.shown = null; bus.emit('selection', n); }));
       B.append(hint(`${fx} emitter · move it with the gizmo`));
     } else if (k === 'title') {
       const cfg = n.metadata.title, redraw = () => drawCard(n);
@@ -78,6 +83,11 @@ registerPanel({ id: 'object', title: 'Object properties', tab: ['Layout', 'Camer
       B.append(keyColorField(p.upd, 'Card color', id, 'title', 'keyBackground', () => cfg.background, v => { cfg.background = v; cfg.keyBackground = toRGB(v); redraw(); }));
       B.append(keyField(p.upd, 'Font size', id, 'title', 'fontSize', { step: 2, min: 1, onChange: redraw }), keyField(p.upd, 'Card opacity', id, 'title', 'bgOpacity', { step: 0.05, min: 0, max: 1, onChange: redraw }));
       B.append(keyField(p.upd, 'Opacity', id, '', 'visibility', { step: 0.05, min: 0, max: 1 }));
+      if (cardBox(n)) {
+        [['Box X %', 'x'], ['Box Y %', 'y'], ['Box width %', 'w'], ['Box height %', 'h']].forEach(([l, key]) => B.append(keyField(p.upd, l, id, 'title', key, { step: 1 })));
+        B.append(row('Text fit', select([['shrink', 'Shrink to fit'], ['fill', 'Fill the box'], ['none', 'Fixed size']], cfg.fit || 'shrink', v => setCardBox(n, { fit: v }))));
+        B.append(hint('In camera view you can also drag the orange box and its corner.'));
+      } else B.append(button('Make resizable', () => { setCardBox(n, {}); p.shown = null; bus.emit('selection', n); }));
     } else if (n.getTotalVertices) {
       B.append(keyToggleField(p.upd, 'Cast shadow', id, 'meta', 'noShadow', { get: () => !n.metadata.noShadow, set: v => setMeshCastsShadow(n, v), encode: v => v ? 0 : 1 }));
       B.append(keyToggleField(p.upd, 'Receive shadows', id, '', 'receiveShadows')); 

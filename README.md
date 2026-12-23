@@ -111,7 +111,7 @@ The diamond key control now covers inspector numbers, RGB colors, switches, titl
 
 ## MCP server: let an AI operate the live editor
 
-Blendr Studio now includes a **231-tool MCP server** in `mcp-server/`. It is a small dependency-free Node.js companion process; the editor remains a static app. The browser MCP panel connects the open editor to the companion server using Server-Sent Events. MCP tools then execute against the live project using the same editor modules and scripting API. The editor must remain open and connected while a tool is operating.
+Blendr Studio now includes a **241-tool MCP server** in `mcp-server/`. It is a small dependency-free Node.js companion process; the editor remains a static app. The browser MCP panel connects the open editor to the companion server using Server-Sent Events. MCP tools then execute against the live project using the same editor modules and scripting API. The editor must remain open and connected while a tool is operating.
 
 ### Start it
 
@@ -169,7 +169,7 @@ If Claude runs on the web and you do not want to run Node or a tunnel, deploy th
 
 ### Tool catalogue
 
-The exact names, descriptions and JSON input schemas for all 231 tools are in `mcp-server/tool-definitions.json` and summarized in `mcp-server/TOOLS.md`. The catalogue now has 231 tool definitions. The core groups include:
+The exact names, descriptions and JSON input schemas for all 241 tools are in `mcp-server/tool-definitions.json` and summarized in `mcp-server/TOOLS.md`. The catalogue now has 241 tool definitions. The core groups include:
 
 - **Studio and scene:** inspect project state; search, list, add, select, group, duplicate in arrays, delete, rename, transform, parent and change exposed properties.
 - **Modeling and UV:** create/scatter props and water, create particle effects, subdivide, recalculate normals, smooth/flat shade, mirror, apply transforms, inspect topology, project/transform/read UVs.
@@ -205,3 +205,12 @@ This is a broad editor-control API, not a literally unlimited Blender replacemen
 
 ### Expression timeline lane
 The Faces tab includes an Expression timeline lane. Choose a face expression, set start and end frames, and key the expression at either point. You can also key a neutral expression at the end frame. Keys use the existing face animation tracks and are saved with the project.
+
+## Captions, fitting and camera-only rendering
+
+- **Captions** tab / timeline: caption clips with per-word timing, fonts (including uploaded), size, colours and animations. Drag clips and words on the timeline; drag the box in camera view. Drawn in preview and every export.
+- **Title cards** can be resized to any box (inspector, or drag in camera view).
+- **Wardrobe**: per-item move, size and rotation ("fit") controls; keyable.
+- **Particles**: colour and alpha in the inspector.
+- **Render**: "Camera-only rendering" skips effects and objects the camera cannot see.
+- **AI instructions** live in `Skill/docs/` (listed in `Skill/docs/index.json`). The AI must call `docs.read` before other tools. Edit those files to change how it works; add new file names to `index.json`.
