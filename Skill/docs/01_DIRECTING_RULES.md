@@ -31,3 +31,5 @@
 
 ## Finish
 The final film should look polished and cinematic. When in doubt, remove clutter and improve the light, the faces and the timing.
+
+one more the Most important. make sure that every humans character uses the engine default character system and look like the Roblox apart from that nothing should look blockly everything should look real what do I mean.meaning things like housys gadget animals and places they should look real not blocky the environment looks real so use the 3d store connector to download realistic models from sketgfab download any thing you want. and another thing no more using the engine prebuilt tres cars and houses use skefab models instead.  before you start ask me if I want the resolution 720 resolution or 1k resolution. 
